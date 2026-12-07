@@ -1,0 +1,215 @@
+-- Спрайты: атлас 0x72 DungeonTileset II (CC0) + несколько своих пиксельных иконок.
+-- S.draw(name, x, y, o) рисует спрайт так, что (x, y) — середина «ног» (низ bbox).
+local S = {}
+local lg = love.graphics
+
+local defs = {}      -- name -> { img, quads = {...}, fw, fh, bx, by, bw, bh }
+S.defs = defs
+
+-- игровые сущности -> спрайты пака
+S.enemy = {
+  rat = "tiny_zombie", skeleton = "skelet", slime = "swampy", bat = "doc", goblin = "goblin",
+  spider = "slug", cultist = "necromancer", spearman = "masked_orc", totem = "orc_shaman",
+  golem = "orc_warrior", imp = "chort", witch = "muddy", wraith = "ice_zombie",
+}
+S.boss = {
+  rat_king = { "big_zombie" }, colossus = { "ogre" }, brood = { "ogre", { 0.6, 1, 0.55 } },
+  devourer = { "big_demon" }, forgelord = { "big_zombie", { 1, 0.62, 0.4 } },
+  abyss_lord = { "big_demon", { 0.72, 0.5, 1 } },
+}
+S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_m" }
+S.kind = {
+  potion = "flask_big_red", mana = "flask_big_blue", toxin = "flask_big_green", gold = "coin",
+  heart = "ui_heart_full", blade = "weapon_knight_sword", shield = "px_shield", chest = "chest_full_open",
+  trophy_chest = "chest_full_open", curse_chest = "chest_mimic_open", merchant = "dwarf_m",
+}
+S.item = {
+  apple = "px_apple", rivets = "px_shield", soft_boots = "px_boots", candle = "px_candle",
+  whetstone = "weapon_knife", antidote_root = "flask_green", lucky_coin = "coin", thick_skin = "ui_heart_full",
+  herbs = "flask_red", venom_tithe = "flask_big_green", anvil = "weapon_big_hammer", dusk_cloak = "px_cloak",
+  echo = "weapon_green_magic_staff", chain_lightning = "weapon_red_magic_staff", dragon_liver = "ui_heart_full",
+  blood_trophy = "skull", acid_blood = "flask_big_yellow", sin_price = "weapon_red_gem_sword",
+  black_candle = "px_black_candle", snake_heart = "px_snake_heart", living_armor = "px_gold_shield",
+  endless_circle = "px_ring", meteor = "bomb", second_wind = "angel", pact = "weapon_lavish_sword",
+  rusty_chain = "weapon_rusty_sword", fog_eye = "px_eye", whisper = "skull", hive = "tiny_slug",
+  holey_pocket = "px_bag", bone_ward = "skull",
+}
+
+-- свои иконки: строки пикселей + палитра
+local K = { 0.07, 0.05, 0.09 }
+local art = {
+  px_shield = { pal = { k = K, w = { 0.9, 0.92, 1 }, s = { 0.62, 0.66, 0.75 }, d = { 0.36, 0.39, 0.5 }, y = { 0.95, 0.75, 0.25 } }, rows = {
+    "kkkkkkkkkkkk", "kwwsssssssdk", "kwsssyysssdk", "kwssyyyyssdk", "kwsssyysssdk", "kwsssyysssdk",
+    "kwssssssssdk", ".kwssssssdk.", "..kwssssdk..", "...kwssdk...", "....kssk....", ".....kk....." } },
+  px_gem = { pal = { k = K, w = { 1, 1, 1 }, g = { 0.78, 0.78, 0.78 }, d = { 0.45, 0.45, 0.45 } }, rows = {
+    "...kkkkkk...", "..kwwggggk..", ".kwwggggggk.", "kkkkkkkkkkkk", "kwgggggggddk", ".kwggggggdk.",
+    "..kwgggddk..", "...kwggdk...", "....kgdk....", ".....kk....." } },
+  px_apple = { pal = { k = K, b = { 0.45, 0.3, 0.15 }, l = { 0.4, 0.75, 0.3 }, r = { 0.8, 0.18, 0.2 }, w = { 1, 0.7, 0.65 }, d = { 0.5, 0.08, 0.12 } }, rows = {
+    ".....kk.....", "....kbk.ll..", "..kkkbkkll..", ".krrrrrrrrk.", "krwwrrrrrrdk", "krwrrrrrrrdk",
+    "krrrrrrrrrdk", "krrrrrrrrrdk", ".krrrrrrrdk.", ".krrrrrrddk.", "..kkrrrdkk..", "....kkkk...." } },
+  px_candle = { pal = { k = K, o = { 1, 0.55, 0.15 }, y = { 1, 0.95, 0.5 }, w = { 0.95, 0.92, 0.82 }, c = { 0.72, 0.68, 0.6 }, b = { 0.78, 0.6, 0.25 } }, rows = {
+    "...o....", "..oyo...", "..oyo...", "...o....", "...k....", "..kwwk..", "..kwck..", "..kwck..",
+    "..kwck..", "..kwck..", ".kbbbbk.", "kbbbbbbk", ".kkkkkk." } },
+  px_black_candle = { pal = { k = K, o = { 0.7, 0.3, 1 }, y = { 0.9, 0.7, 1 }, w = { 0.3, 0.25, 0.35 }, c = { 0.17, 0.12, 0.2 }, b = { 0.4, 0.35, 0.3 } }, from = "px_candle" },
+  px_boots = { pal = { k = K, b = { 0.55, 0.35, 0.2 }, w = { 0.72, 0.5, 0.3 }, d = { 0.28, 0.18, 0.1 } }, rows = {
+    "..kkkk......", "..kwbk......", "..kwbk......", "..kwbk......", "..kwbk......", "..kwbbkk....",
+    "..kwbbbbkk..", "..kwbbbbbbk.", "..kdddddddk.", "..kkkkkkkkk." } },
+  px_cloak = { pal = { k = K, p = { 0.32, 0.24, 0.48 }, d = { 0.18, 0.12, 0.28 }, y = { 1, 0.85, 0.3 } }, rows = {
+    "....kkkk....", "...kppppk...", "..kppkkppk..", "..kpkkkkpk..", "..kpkyykpk..", ".kppkkkkppk.",
+    ".kpppkkpppk.", ".kppppppppk.", "kpdppppppdpk", "kpdppppppdpk", "kpdppppppdpk", "kkkkkkkkkkkk" } },
+  px_ring = { pal = { k = K, g = { 0.65, 0.3, 0.95 }, w = { 0.95, 0.85, 1 }, y = { 0.95, 0.78, 0.3 } }, rows = {
+    "....kkkk....", "...kgwggk...", "...kggggk...", "....kggk....", "...kkyykk...", "..kyykkyyk..",
+    ".kyk....kyk.", ".kyk....kyk.", ".kyk....kyk.", "..kyykkyyk..", "...kkkkkk..." } },
+  px_eye = { pal = { k = K, w = { 0.9, 0.85, 0.75 }, p = { 0.7, 0.3, 0.9 } }, rows = {
+    "...kkkkkk...", "..kwwwwwwk..", ".kwwkppkwwk.", "kwwkpkkpkwwk", "kwwkpkkpkwwk", ".kwwkppkwwk.",
+    "..kwwwwwwk..", "...kkkkkk..." } },
+  px_bag = { pal = { k = K, b = { 0.55, 0.4, 0.25 }, d = { 0.33, 0.22, 0.13 }, y = { 0.95, 0.78, 0.3 } }, rows = {
+    "...k....k...", "....kkkk....", "....kyyk....", "...kbbbbk...", "..kbbbbbbk..", ".kbbbbbbbbk.",
+    "kbbbbbbbbbdk", "kbbbyyybbbdk", "kbbbbbkbbbdk", ".kbbbbbbbdk.", "..kkkkkkkk.." } },
+  px_snake_heart = { pal = { k = K, r = { 0.35, 0.75, 0.3 }, w = { 0.75, 1, 0.6 }, d = { 0.15, 0.4, 0.15 } }, rows = {
+    ".kkk..kkk.", "krwrkkrrdk", "kwrrrrrrdk", "krrrrrrrdk", ".krrrrrdk.", "..krrrdk..", "...krdk...", "....kk...." } },
+  px_lock = { pal = { k = K, y = { 0.85, 0.7, 0.35 }, w = { 1, 0.92, 0.6 }, d = { 0.5, 0.38, 0.15 }, g = { 0.55, 0.55, 0.6 } }, rows = {
+    "...kkkk...", "..kggggk..", ".kgk..kgk.", ".kgk..kgk.", "kkkkkkkkkk", "kwyyyyyydk", "kyyykkyydk",
+    "kyyykkyydk", "kyyyykyydk", "kddddddddk", "kkkkkkkkkk" } },
+  px_trophy = { pal = { k = K, y = { 0.95, 0.75, 0.25 }, w = { 1, 0.95, 0.7 }, d = { 0.6, 0.42, 0.12 } }, rows = {
+    "kkkkkkkkkk", "kwyyyyyydk", "kwyyyyyydk", ".kyyyyydk.", "..kyyydk..", "...kydk...", "....kk....",
+    "...kyyk...", "..kyyydk..", "..kkkkkk.." } },
+  px_gold_shield = { pal = { k = K, w = { 1, 0.95, 0.7 }, s = { 0.92, 0.7, 0.25 }, d = { 0.6, 0.4, 0.12 }, y = { 0.8, 0.2, 0.25 } }, from = "px_shield" },
+}
+
+local function addFrames(name, img, list, w, h)
+  defs[name] = { img = img, quads = list, fw = w, fh = h }
+end
+
+local function bboxOf(id, x, y, w, h, acc)
+  for yy = 0, h - 1 do
+    for xx = 0, w - 1 do
+      local _, _, _, a = id:getPixel(x + xx, y + yy)
+      if a > 0.05 then
+        if xx < acc[1] then acc[1] = xx end
+        if yy < acc[2] then acc[2] = yy end
+        if xx > acc[3] then acc[3] = xx end
+        if yy > acc[4] then acc[4] = yy end
+      end
+    end
+  end
+end
+
+function S.load()
+  if S.img then return end
+  local data = love.image.newImageData("assets/0x72/tileset.png")
+  S.data = data
+  local img = lg.newImage(data)
+  img:setFilter("nearest", "nearest")
+  S.img = img
+  local W, H = data:getDimensions()
+  local groups, rects = {}, {}
+  for line in love.filesystem.lines("assets/0x72/tile_list.txt") do
+    local n, x, y, w, h = line:match("^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
+    if n then
+      x, y, w, h = tonumber(x), tonumber(y), tonumber(w), tonumber(h)
+      rects[n] = { x, y, w, h }
+      -- имя_idle_anim_fN / имя_anim_fN / имя_fN -> группа
+      local base, f = n:match("^(.-)_idle_anim_f(%d+)$")
+      if not base then base, f = n:match("^(.-)_anim_f(%d+)$") end
+      if not base then base, f = n:match("^(.-)_f(%d+)$") end
+      if base and not n:match("_run_anim_") then
+        groups[base] = groups[base] or {}
+        groups[base][tonumber(f) + 1] = { x, y, w, h }
+      end
+      local rb, rf = n:match("^(.-)_run_anim_f(%d+)$")
+      if rb then
+        groups[rb .. "_run"] = groups[rb .. "_run"] or {}
+        groups[rb .. "_run"][tonumber(rf) + 1] = { x, y, w, h }
+      end
+    end
+  end
+  S.rects = rects
+  local function build(name, frames)
+    local acc = { 999, 999, -1, -1 }
+    local quads = {}
+    for i, r in ipairs(frames) do
+      quads[i] = lg.newQuad(r[1], r[2], r[3], r[4], W, H)
+      bboxOf(data, r[1], r[2], r[3], r[4], acc)
+    end
+    local d = { img = img, quads = quads, fw = frames[1][3], fh = frames[1][4],
+      bx = acc[1], by = acc[2], bw = acc[3] - acc[1] + 1, bh = acc[4] - acc[2] + 1 }
+    defs[name] = d
+  end
+  for base, frames in pairs(groups) do
+    local keys, list = {}, {}
+    for k in pairs(frames) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do list[#list + 1] = frames[k] end
+    build(base, list)
+  end
+  for n, r in pairs(rects) do if not defs[n] then build(n, { r }) end end
+
+  -- свои иконки: собираем в один атлас
+  local list, totalW, maxH = {}, 0, 0
+  for name, a in pairs(art) do
+    local rows = a.rows or art[a.from].rows
+    list[#list + 1] = { name = name, rows = rows, pal = a.pal }
+    totalW = totalW + #rows[1] + 1
+    if #rows > maxH then maxH = #rows end
+  end
+  table.sort(list, function(p, q) return p.name < q.name end)
+  local cd = love.image.newImageData(totalW, maxH)
+  local cx = 0
+  for _, e in ipairs(list) do
+    for y, row in ipairs(e.rows) do
+      for x = 1, #row do
+        local c = e.pal[row:sub(x, x)]
+        if c then cd:setPixel(cx + x - 1, y - 1, c[1], c[2], c[3], 1) end
+      end
+    end
+    e.x = cx
+    cx = cx + #e.rows[1] + 1
+  end
+  local cimg = lg.newImage(cd)
+  cimg:setFilter("nearest", "nearest")
+  for _, e in ipairs(list) do
+    local w, h = #e.rows[1], #e.rows
+    defs[e.name] = { img = cimg, quads = { lg.newQuad(e.x, 0, w, h, totalW, maxH) }, fw = w, fh = h, bx = 0, by = 0, bw = w, bh = h }
+  end
+end
+
+-- плитка пола (для фона и подложки карт)
+function S.floorPixel(tile, x, y)
+  local r = S.rects["floor_" .. tile]
+  return S.data:getPixel(r[1] + x, r[2] + y)
+end
+
+-- целый масштаб, чтобы bbox влез в maxW x maxH
+function S.fit(name, maxW, maxH, lo, hi)
+  local d = defs[name]
+  if not d then return 1 end
+  local s = math.floor(math.min(maxW / d.bw, maxH / d.bh))
+  return math.max(lo or 1, math.min(hi or 8, s))
+end
+
+local phases = setmetatable({}, { __mode = "k" })
+function S.phase(key)
+  local p = phases[key]
+  if not p then p = love.math.random() * 4; phases[key] = p end
+  return p
+end
+
+-- o: scale, t (время), phase, fps, frame, flip
+function S.draw(name, x, y, o)
+  local d = defs[name]
+  if not d then return end
+  o = o or {}
+  local s = o.scale or 4
+  local n = #d.quads
+  local f = o.frame or (n > 1 and (math.floor((o.t or love.timer.getTime()) * (o.fps or 7) + (o.phase or 0)) % n + 1) or 1)
+  local sx = o.flip and -s or s
+  -- (x, y) = середина низа bbox
+  local ox = d.bx + d.bw / 2
+  local oy = d.by + d.bh
+  lg.draw(d.img, d.quads[f], math.floor(x + 0.5), math.floor(y + 0.5), o.rot or 0, sx, s, ox, oy)
+end
+
+function S.has(name) return defs[name] ~= nil end
+
+return S

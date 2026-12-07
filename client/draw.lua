@@ -1,0 +1,632 @@
+-- Отрисовка карт: рамка + иконка кэшируются в канвас, число и текст рисуются поверх.
+local A = require("client.assets")
+local G = require("core.game")
+
+local D = {}
+D.CW, D.CH = 136, 190 -- пропорции игральной карты 5:7
+D.GAP = 26
+local S = require("client.sprites")
+D.S = S
+local P = 2 -- размер «пикселя» рамки в логических единицах (тонкие линии)
+local cache = {}
+
+function D.reset() cache = {} end
+
+local lg = love.graphics
+
+local function rgb(c, m, a) lg.setColor(c[1] * (m or 1), c[2] * (m or 1), c[3] * (m or 1), a or 1) end
+
+local function roundRect(mode, x, y, w, h, r) lg.rectangle(mode, x, y, w, h, r, r, 6) end
+
+-- иконки (в локальных координатах центра 0,0)
+local icons = {}
+function icons.heart(c, s)
+  rgb(c)
+  lg.circle("fill", -12 * s, -6 * s, 14 * s)
+  lg.circle("fill", 12 * s, -6 * s, 14 * s)
+  lg.polygon("fill", -25 * s, 0, 25 * s, 0, 0, 28 * s)
+  lg.setColor(1, 1, 1, 0.35)
+  lg.circle("fill", -15 * s, -10 * s, 5 * s)
+end
+function icons.flask(c, s)
+  rgb(c, 0.5)
+  lg.rectangle("fill", -7 * s, -30 * s, 14 * s, 16 * s)
+  rgb({ 0.55, 0.42, 0.28 })
+  lg.rectangle("fill", -9 * s, -36 * s, 18 * s, 7 * s)
+  rgb(c)
+  lg.circle("fill", 0, 6 * s, 22 * s)
+  lg.setColor(1, 1, 1, 0.35)
+  lg.circle("fill", -8 * s, -2 * s, 6 * s)
+  lg.setColor(1, 1, 1, 0.15)
+  lg.circle("line", 0, 6 * s, 22 * s)
+end
+function icons.shield(c, s)
+  rgb(c, 0.6)
+  lg.polygon("fill", -26 * s, -28 * s, 26 * s, -28 * s, 24 * s, 6 * s, 0, 32 * s, -24 * s, 6 * s)
+  rgb(c)
+  lg.polygon("fill", -20 * s, -22 * s, 20 * s, -22 * s, 18 * s, 4 * s, 0, 24 * s, -18 * s, 4 * s)
+  lg.setColor(1, 1, 1, 0.25)
+  lg.polygon("fill", -20 * s, -22 * s, 0, -22 * s, 0, 24 * s, -18 * s, 4 * s)
+end
+function icons.coin(c, s)
+  for i = 2, 0, -1 do
+    rgb(c, 0.55)
+    lg.ellipse("fill", (i - 1) * 9 * s, 14 * s - i * 9 * s, 22 * s, 9 * s)
+    rgb(c)
+    lg.ellipse("fill", (i - 1) * 9 * s, 11 * s - i * 9 * s, 22 * s, 9 * s)
+  end
+  lg.setColor(1, 1, 1, 0.35)
+  lg.ellipse("fill", 5 * s, -9 * s, 8 * s, 3 * s)
+end
+function icons.drop(c, s)
+  rgb(c)
+  lg.circle("fill", 0, 8 * s, 18 * s)
+  lg.polygon("fill", -16 * s, 0, 16 * s, 0, 0, -30 * s)
+  lg.setColor(0, 0, 0, 0.5)
+  lg.circle("fill", -6 * s, 6 * s, 4 * s)
+  lg.circle("fill", 6 * s, 6 * s, 4 * s)
+  lg.rectangle("fill", -5 * s, 14 * s, 10 * s, 3 * s)
+end
+function icons.sword(c, s)
+  lg.push(); lg.rotate(-math.pi / 4)
+  rgb(c)
+  lg.polygon("fill", -5 * s, 18 * s, 5 * s, 18 * s, 5 * s, -26 * s, 0, -34 * s, -5 * s, -26 * s)
+  lg.setColor(1, 1, 1, 0.4)
+  lg.polygon("fill", -5 * s, 18 * s, 0, 18 * s, 0, -34 * s, -5 * s, -26 * s)
+  rgb({ 0.55, 0.42, 0.28 })
+  lg.rectangle("fill", -14 * s, 18 * s, 28 * s, 5 * s)
+  lg.rectangle("fill", -3 * s, 23 * s, 6 * s, 12 * s)
+  lg.pop()
+end
+function icons.chest(c, s, mark)
+  rgb(c, 0.6)
+  lg.rectangle("fill", -28 * s, -6 * s, 56 * s, 32 * s, 3 * s)
+  rgb(c)
+  lg.rectangle("fill", -28 * s, -26 * s, 56 * s, 20 * s, 8 * s)
+  rgb({ 0.85, 0.7, 0.3 })
+  lg.rectangle("fill", -28 * s, -8 * s, 56 * s, 4 * s)
+  lg.rectangle("fill", -5 * s, -12 * s, 10 * s, 12 * s)
+  if mark == "eye" then
+    lg.setColor(0.9, 0.5, 1, 1)
+    lg.ellipse("fill", 0, 12 * s, 10 * s, 5 * s)
+    lg.setColor(0.1, 0, 0.1, 1)
+    lg.circle("fill", 0, 12 * s, 3 * s)
+  elseif mark == "skull" then
+    lg.setColor(0.95, 0.92, 0.85)
+    lg.circle("fill", 0, 10 * s, 8 * s)
+    lg.setColor(0.2, 0.15, 0.1)
+    lg.circle("fill", -3 * s, 9 * s, 2 * s); lg.circle("fill", 3 * s, 9 * s, 2 * s)
+  end
+end
+function icons.bag(c, s)
+  rgb(c)
+  lg.circle("fill", 0, 8 * s, 24 * s)
+  lg.polygon("fill", -10 * s, -14 * s, 10 * s, -14 * s, 14 * s, -26 * s, -14 * s, -26 * s)
+  rgb({ 0.85, 0.7, 0.3 })
+  lg.rectangle("fill", -12 * s, -16 * s, 24 * s, 4 * s)
+  lg.setColor(1, 0.92, 0.5)
+  lg.setFont(A.fonts.px20)
+  lg.printf("$", -20 * s, -2 * s, 40 * s, "center")
+end
+-- враг: тело + глаза; форма зависит от id
+function icons.enemy(c, s, id)
+  local body = c
+  if id == "slime" or id == "witch" then
+    rgb({ 0.35, 0.7, 0.3 })
+    lg.ellipse("fill", 0, 12 * s, 30 * s, 20 * s)
+    lg.circle("fill", 0, -2 * s, 20 * s)
+  elseif id == "bat" or id == "wraith" then
+    rgb({ 0.3, 0.25, 0.4 })
+    lg.polygon("fill", -40 * s, -10 * s, -10 * s, -4 * s, -18 * s, 14 * s)
+    lg.polygon("fill", 40 * s, -10 * s, 10 * s, -4 * s, 18 * s, 14 * s)
+    lg.circle("fill", 0, 0, 16 * s)
+  elseif id == "golem" then
+    rgb({ 0.45, 0.42, 0.4 })
+    lg.rectangle("fill", -26 * s, -24 * s, 52 * s, 50 * s, 6 * s)
+  elseif id == "totem" then
+    rgb({ 0.5, 0.32, 0.2 })
+    lg.rectangle("fill", -16 * s, -30 * s, 32 * s, 60 * s, 4 * s)
+    rgb({ 0.9, 0.3, 0.2 })
+    lg.rectangle("fill", -20 * s, -6 * s, 40 * s, 6 * s)
+  elseif id == "spider" then
+    rgb({ 0.25, 0.2, 0.25 })
+    lg.setLineWidth(3 * s)
+    for i = -1, 1, 2 do for k = 0, 2 do lg.line(0, 4 * s, i * 32 * s, (-10 + k * 12) * s) end end
+    lg.circle("fill", 0, 4 * s, 16 * s)
+  elseif id == "skeleton" then
+    rgb({ 0.9, 0.88, 0.8 })
+    lg.circle("fill", 0, -4 * s, 20 * s)
+    lg.rectangle("fill", -10 * s, 10 * s, 20 * s, 12 * s)
+  else
+    rgb({ body[1] * 1.4, body[2] * 1.2, body[3] * 1.2 })
+    lg.circle("fill", 0, 2 * s, 24 * s)
+    lg.polygon("fill", -20 * s, -12 * s, -12 * s, -34 * s, -6 * s, -16 * s)
+    lg.polygon("fill", 20 * s, -12 * s, 12 * s, -34 * s, 6 * s, -16 * s)
+  end
+  -- глаза
+  lg.setColor(1, 0.85, 0.2)
+  lg.circle("fill", -8 * s, -2 * s, 5 * s)
+  lg.circle("fill", 8 * s, -2 * s, 5 * s)
+  lg.setColor(0.1, 0, 0)
+  lg.circle("fill", -8 * s, -2 * s, 2 * s)
+  lg.circle("fill", 8 * s, -2 * s, 2 * s)
+end
+function icons.crown(c, s)
+  lg.setColor(1, 0.8, 0.2)
+  lg.polygon("fill", -30 * s, 10 * s, -30 * s, -16 * s, -15 * s, -2 * s, 0, -22 * s, 15 * s, -2 * s, 30 * s, -16 * s, 30 * s, 10 * s)
+  lg.setColor(0.9, 0.2, 0.3)
+  lg.circle("fill", 0, 2 * s, 5 * s)
+end
+function icons.gem(c, s)
+  rgb(c)
+  lg.polygon("fill", 0, -26 * s, 22 * s, -6 * s, 0, 26 * s, -22 * s, -6 * s)
+  lg.setColor(1, 1, 1, 0.4)
+  lg.polygon("fill", 0, -26 * s, 22 * s, -6 * s, 0, -6 * s)
+  lg.setColor(0, 0, 0, 0.25)
+  lg.polygon("fill", 0, 26 * s, -22 * s, -6 * s, 0, -6 * s)
+end
+D.icons = icons
+
+
+function D.itemColor(id)
+  local def = G.Items.list[id]
+  if def.cursed then return A.colors.cursed end
+  return A.colors[def.rarity]
+end
+
+-- цвет рамки по типу карты
+local frameCol = {
+  enemy = { 0.62, 0.2, 0.2 }, boss = { 0.5, 0.22, 0.58 }, potion = { 0.6, 0.3, 0.32 }, mana = { 0.3, 0.4, 0.7 },
+  shield = { 0.5, 0.55, 0.62 }, gold = { 0.72, 0.58, 0.24 }, heart = { 0.66, 0.26, 0.38 }, toxin = { 0.34, 0.56, 0.26 },
+  blade = { 0.55, 0.57, 0.64 }, chest = { 0.58, 0.4, 0.22 }, trophy_chest = { 0.62, 0.6, 0.52 },
+  curse_chest = { 0.45, 0.2, 0.52 }, merchant = { 0.26, 0.5, 0.4 }, hero = { 0.85, 0.66, 0.3 },
+}
+
+local function cardKey(card)
+  if card.kind == "item" then return "i:" .. card.id end
+  return card.kind
+end
+
+-- Карта как настоящая игральная: бумажная основа со скруглёнными углами,
+-- окно с картинкой, индексы и «точки» в углах. Всё гладкое, кэшируется в канвас.
+local TOP, BOT = 32, 36 -- поля бумаги сверху (индекс) и снизу (название)
+D.TOP, D.BOT = TOP, BOT
+local PAPER = { 0.89, 0.84, 0.73 }
+local INK = { 0.16, 0.12, 0.1 }
+local INK_RED = { 0.64, 0.14, 0.12 }
+
+local function newFaceCanvas(w, h)
+  local cv = lg.newCanvas(w, h, { dpiscale = A.dpi or 1, msaa = love.system.getOS() == "Web" and 0 or 4 })
+  lg.push("all")
+  lg.setCanvas(cv)
+  lg.setScissor() -- холст создаётся посреди кадра: экранные ножницы сюда не относятся
+  lg.origin()
+  lg.clear(0, 0, 0, 0)
+  return cv
+end
+
+local function paper(w, h, seed)
+  lg.setColor(0.3, 0.24, 0.19)
+  roundRect("fill", 0, 0, w, h, 9)
+  lg.setColor(PAPER)
+  roundRect("fill", 1, 1, w - 2, h - 2, 8)
+  -- зерно и лёгкая потёртость к краям
+  local rng = love.math.newRandomGenerator(seed)
+  for _ = 1, math.floor(w * h / 30) do
+    local x, y = 3 + rng:random() * (w - 6), 3 + rng:random() * (h - 6)
+    lg.setColor(0.42, 0.33, 0.22, 0.04 + rng:random() * 0.06)
+    lg.rectangle("fill", x, y, 1, 1)
+  end
+  lg.setLineWidth(3)
+  lg.setColor(0.55, 0.45, 0.32, 0.18)
+  roundRect("line", 2.5, 2.5, w - 5, h - 5, 7)
+end
+
+local function makeFace(w, h, col, seed)
+  local cv = newFaceCanvas(w, h)
+  paper(w, h, seed)
+  -- тонкая цветная линия по бумаге
+  lg.setLineWidth(1)
+  lg.setColor(col[1], col[2], col[3], 0.45)
+  roundRect("line", 4.5, 4.5, w - 9, h - 9, 6)
+  lg.pop()
+  return cv
+end
+
+-- рубашка: карта ещё в тумане
+local function makeBack(w, h)
+  local cv = newFaceCanvas(w, h)
+  paper(w, h, 77)
+  local x, y, bw, bh = 8, 8, w - 16, h - 16
+  lg.setColor(0.36, 0.13, 0.13)
+  roundRect("fill", x, y, bw, bh, 5)
+  lg.setScissor(x, y, bw, bh)
+  lg.setLineWidth(1)
+  lg.setColor(0.58, 0.26, 0.2, 0.55)
+  for k = -h, w + h, 12 do
+    lg.line(k, y, k + bh, y + bh)
+    lg.line(k, y + bh, k + bh, y)
+  end
+  lg.setScissor()
+  lg.setColor(0.36, 0.13, 0.13)
+  lg.circle("fill", w / 2, h / 2, 17)
+  lg.setColor(PAPER[1], PAPER[2], PAPER[3], 0.85)
+  lg.setLineWidth(1.5)
+  lg.circle("line", w / 2, h / 2, 17)
+  lg.polygon("fill", w / 2, h / 2 - 9, w / 2 + 6, h / 2, w / 2, h / 2 + 9, w / 2 - 6, h / 2)
+  lg.setColor(0.58, 0.26, 0.2)
+  roundRect("line", x, y, bw, bh, 5)
+  lg.pop()
+  return cv
+end
+
+local function typeCol(card)
+  return frameCol[card.kind] or (card.kind == "item" and D.itemColor(card.id)) or { 0.4, 0.4, 0.45 }
+end
+
+local function getFace(card, w, h)
+  local key = cardKey(card) .. ":" .. w .. "x" .. h
+  local img = cache[key]
+  if img then return img end
+  local seed = 0
+  for i = 1, #key do seed = (seed * 31 + key:byte(i)) % 100000 end
+  img = makeFace(w, h, typeCol(card), seed + 1)
+  cache[key] = img
+  return img
+end
+
+local function getBack(w, h)
+  local key = "back:" .. w .. "x" .. h
+  if not cache[key] then cache[key] = makeBack(w, h) end
+  return cache[key]
+end
+
+-- карты лежат чуть неровно: свой наклон и сдвиг у каждой
+local jit = setmetatable({}, { __mode = "k" })
+local function jitter(card)
+  local j = jit[card]
+  if not j then
+    local r = love.math.random
+    j = { (r() - 0.5) * 0.075, (r() - 0.5) * 4, (r() - 0.5) * 4 }
+    jit[card] = j
+  end
+  return j
+end
+
+-- мягкая тень под картой
+local function shadow(w, h, a)
+  for i = 3, 0, -1 do
+    lg.setColor(0, 0, 0, 0.13 * a)
+    roundRect("fill", -w / 2 + 3 - i, -h / 2 + 6 - i, w + i * 2, h + i * 2, 9 + i)
+  end
+end
+
+-- значок рядом с числом: что именно означает цифра
+local SUITS = {
+  enemy = { "fang", { 0.64, 0.14, 0.12 } }, boss = { "fang", { 0.64, 0.14, 0.12 } },
+  blade = { "sword", { 0.35, 0.37, 0.44 } }, potion = { "heart", { 0.72, 0.16, 0.2 } },
+  heart = { "heart", { 0.72, 0.16, 0.36 } }, mana = { "flask", { 0.22, 0.38, 0.8 } },
+  shield = { "shield", { 0.38, 0.44, 0.54 } }, gold = { "coin", { 0.78, 0.58, 0.12 } },
+  toxin = { "drop", { 0.3, 0.55, 0.18 } },
+}
+D.SUITS = SUITS
+-- урон врага: жирный клинок, читается в мелком размере
+function icons.fang(c, s)
+  lg.push(); lg.rotate(math.pi / 4)
+  rgb(c)
+  lg.polygon("fill", -9 * s, 14 * s, 9 * s, 14 * s, 9 * s, -22 * s, 0, -36 * s, -9 * s, -22 * s)
+  lg.rectangle("fill", -22 * s, 14 * s, 44 * s, 9 * s)
+  lg.rectangle("fill", -6 * s, 23 * s, 12 * s, 14 * s)
+  lg.pop()
+end
+local function suit(kind, x, y, a, size)
+  local sd = SUITS[kind]
+  if not sd then return end
+  local sc = (size or 15) / 70
+  lg.push()
+  lg.translate(x, y)
+  local c = sd[2]
+  -- icons.* красят через rgb без альфы; альфа карты учитывается через цвет
+  icons[sd[1]]({ c[1], c[2], c[3] }, sc)
+  lg.pop()
+end
+D.suit = suit
+
+-- «масть» в углу
+local function pip(x, y, col, a, r)
+  r = r or 4
+  lg.setColor(col[1], col[2], col[3], a)
+  lg.polygon("fill", x, y - r, x + r * 0.75, y, x, y + r, x - r * 0.75, y)
+end
+
+local function inkFor(kind)
+  if kind == "enemy" or kind == "boss" or kind == "potion" or kind == "heart" then return INK_RED end
+  return INK
+end
+
+local function corners(w, h, col, a, skipTL, skipTR)
+  local pc = { col[1] * 0.85, col[2] * 0.85, col[3] * 0.85 }
+  if not skipTL then pip(-w / 2 + 15, -h / 2 + TOP / 2 + 1, pc, a) end
+  if not skipTR then pip(w / 2 - 15, -h / 2 + TOP / 2 + 1, pc, a) end
+  pip(-w / 2 + 15, h / 2 - BOT / 2 - 1, pc, a, 3.5)
+  pip(w / 2 - 15, h / 2 - BOT / 2 - 1, pc, a, 3.5)
+end
+
+-- индекс (значение) в левом верхнем углу; возвращает ширину
+local function index(txt, x, y, ink, a, big)
+  local f = big and A.fonts.card34 or A.fonts.card22
+  lg.setFont(f)
+  lg.setColor(ink[1], ink[2], ink[3], a)
+  lg.print(txt, x, y - f:getHeight() / 2)
+  return f:getWidth(txt)
+end
+
+local function cardLabel(label, w, h, a)
+  local lf = A.fonts.ui14
+  local avail = w - 48
+  if lf:getWidth(label) > avail then lf = A.fonts.ui12 end
+  local lw = lf:getWidth(label)
+  local k = math.min(1, avail / lw)
+  lg.setFont(lf)
+  lg.setColor(INK[1], INK[2], INK[3], a)
+  lg.print(label, -lw * k / 2, h / 2 - BOT / 2 - lf:getHeight() * k / 2 - 1, 0, k, k)
+end
+D.getFace = getFace
+
+-- какой спрайт рисовать на карте: name, tint
+local function spriteFor(card)
+  local k = card.kind
+  if k == "enemy" then return S.enemy[card.id] end
+  if k == "boss" then local b = S.boss[card.id] or { "big_demon" }; return b[1], b[2] end
+  if k == "item" then return S.item[card.id] or "px_gem", (not S.item[card.id]) and D.itemColor(card.id) or nil end
+  return S.kind[k]
+end
+D.spriteFor = spriteFor
+
+local function zoneMarks(card, w, h, a)
+  if card.kind ~= "enemy" then return end
+  local cx, y = 0, h / 2 - D.BOT - 9
+  lg.setColor(0.6, 0.16, 0.13, a)
+  local function arrow(dx, dy)
+    -- пиксельная стрелка вниз
+    local x0, y0 = math.floor(cx + dx), math.floor(y + dy)
+    lg.rectangle("fill", x0 - 5, y0 - 3, 10, 2)
+    lg.rectangle("fill", x0 - 3, y0 - 1, 6, 2)
+    lg.rectangle("fill", x0 - 1, y0 + 1, 2, 2)
+  end
+  local function diag(dx, dir)
+    local x0, y0 = math.floor(cx + dx), math.floor(y)
+    for i = 0, 2 do lg.rectangle("fill", x0 + dir * i * 3, y0 + i * 3 - 3, 3, 3) end
+  end
+  if card.zone == "front" then arrow(0, 2)
+  elseif card.zone == "fan" then diag(-22, -1); arrow(0, 2); diag(22, 1)
+  elseif card.zone == "lunge" then arrow(0, -3); arrow(0, 4)
+  elseif card.zone == "passive" then lg.rectangle("fill", cx - 3, y - 3, 6, 6) end
+end
+
+local function valueText(card, shownV)
+  local k = card.kind
+  if k == "enemy" or k == "boss" or k == "potion" or k == "mana" or k == "shield" or k == "gold" or k == "toxin" or k == "blade" or k == "heart" then
+    return tostring(shownV or card.v)
+  end
+end
+
+local function labelFor(card)
+  local k = card.kind
+  if k == "enemy" then return G.Enemies.list[card.id].name
+  elseif k == "boss" then return card.name
+  elseif k == "item" then return G.Items.list[card.id].name
+  elseif k == "chest" then return "Сундук"
+  elseif k == "merchant" then return "Торговец"
+  elseif k == "trophy_chest" then return "Сундук трофеев"
+  elseif k == "curse_chest" then return "Проклятый сундук"
+  elseif k == "potion" then return "Зелье здоровья"
+  elseif k == "mana" then return "Зелье маны"
+  elseif k == "toxin" then return "Ядовитая лужа"
+  elseif k == "gold" then return "Золото"
+  elseif k == "shield" then return "Щит"
+  elseif k == "heart" then return "Сердце"
+  elseif k == "blade" then return "Клинок" end
+end
+
+-- пиксельная плашка
+local function plate(x, y, w, h, a, br)
+  lg.setColor(0.03, 0.02, 0.05, 0.8 * a)
+  lg.rectangle("fill", x, y, w, h)
+  lg.setColor(br[1], br[2], br[3], 0.6 * a)
+  lg.rectangle("fill", x, y, w, 1)
+  lg.rectangle("fill", x, y + h - 1, w, 1)
+end
+D.plate = plate
+
+-- o: {x,y,sx,sy,rot,a,flash,shownV,fog,blind,hl}
+function D.card(card, o)
+  local w, h = D.CW, D.CH
+  if card.kind == "boss" and not o.narrow then w = D.CW * 3 + 2 * D.GAP end
+  if card.kind == "path" then
+    if o.reach then
+      -- свободная клетка, куда можно шагнуть: пульсирующая рамка и подпись
+      local k = 0.55 + 0.25 * math.sin(love.timer.getTime() * 4)
+      lg.setColor(1, 0.85, 0.45, 0.08 * (o.a or 1))
+      lg.rectangle("fill", o.x - D.CW / 2 + 6, o.y - D.CH / 2 + 6, D.CW - 12, D.CH - 12)
+      lg.setColor(1, 0.85, 0.45, k * (o.a or 1))
+      lg.setLineWidth(2)
+      for i = 0, 7 do
+        local x0 = o.x - D.CW / 2 + 6 + i * (D.CW - 12) / 8
+        lg.line(x0, o.y - D.CH / 2 + 6, x0 + (D.CW - 12) / 16, o.y - D.CH / 2 + 6)
+        lg.line(x0, o.y + D.CH / 2 - 6, x0 + (D.CW - 12) / 16, o.y + D.CH / 2 - 6)
+      end
+      for i = 0, 9 do
+        local y0 = o.y - D.CH / 2 + 6 + i * (D.CH - 12) / 10
+        lg.line(o.x - D.CW / 2 + 6, y0, o.x - D.CW / 2 + 6, y0 + (D.CH - 12) / 20)
+        lg.line(o.x + D.CW / 2 - 6, y0, o.x + D.CW / 2 - 6, y0 + (D.CH - 12) / 20)
+      end
+      lg.setFont(A.fonts.ui14)
+      lg.printf("свободно", o.x - D.CW / 2, o.y - 9, D.CW, "center")
+      return
+    end
+    return -- пустота бывает только за боссом и на миг, пока карта замещается
+  end
+  if card.kind == "none" then return end -- место, которого нет в узком ряду
+  local a = o.a or 1
+  local t = love.timer.getTime()
+  local j = jitter(card)
+  local js = card.kind == "boss" and 0.2 or 1
+  lg.push()
+  lg.translate(o.x + j[2] * js, o.y + j[3] * js)
+  lg.rotate((o.rot or 0) + j[1] * js)
+  lg.scale(o.sx or 1, o.sy or o.sx or 1)
+  local fx, fy = -w / 2, -h / 2
+  shadow(w, h, a)
+  local hl = function()
+    if not o.hl then return end
+    lg.setColor(1, 0.86, 0.45, (0.6 + 0.3 * math.sin(t * 6)) * a)
+    lg.setLineWidth(2.5)
+    roundRect("line", fx - 4, fy - 4, w + 8, h + 8, 12)
+  end
+  if o.fog then
+    lg.setColor(1, 1, 1, a)
+    lg.draw(getBack(w, h), fx, fy)
+    hl()
+    lg.pop()
+    return
+  end
+  local face = getFace(card, w, h)
+  lg.setColor(1, 1, 1, a)
+  lg.draw(face, fx, fy)
+  local col = typeCol(card)
+
+  -- картинка в окне
+  local name, tint = spriteFor(card)
+  if name then
+    local ground = h / 2 - BOT - (card.kind == "enemy" and 16 or 5)
+    local top = fy + TOP + 4
+    local maxW = w - 26
+    local lo, hi = 3, 5
+    if card.kind == "boss" and not o.narrow then maxW, lo, hi = 200, 3, 4 end
+    if card.kind == "enemy" then hi = 6 end
+    local sc = S.fit(name, maxW, ground - top, lo, hi)
+    local still = (card.kind == "chest" or card.kind == "trophy_chest" or card.kind == "curse_chest" or card.kind == "gold") and 1 or nil
+    lg.setColor(0.35, 0.25, 0.15, 0.25 * a)
+    local sw = (S.defs[name] and S.defs[name].bw or 10) * sc * 0.45
+    lg.ellipse("fill", 0, ground, sw, 4)
+    if tint then lg.setColor(tint[1], tint[2], tint[3], a) else lg.setColor(1, 1, 1, a) end
+    S.draw(name, 0, ground, { scale = sc, t = t, phase = S.phase(card), frame = still })
+    if card.kind == "trophy_chest" then
+      lg.setColor(1, 1, 1, a)
+      S.draw("skull", 0, ground - 26, { scale = 3 })
+    end
+    if (o.flash or 0) > 0 then
+      lg.setBlendMode("add")
+      lg.setColor(1, 1, 1, o.flash * a)
+      S.draw(name, 0, ground, { scale = sc, t = t, phase = S.phase(card), frame = still })
+      lg.setBlendMode("alpha")
+    end
+  end
+  hl()
+  if (o.flash or 0) > 0 then
+    lg.setBlendMode("add")
+    lg.setColor(1, 1, 1, o.flash * 0.5 * a)
+    lg.draw(face, fx, fy)
+    lg.setBlendMode("alpha")
+  end
+  -- индекс и точки в углах
+  local vt = valueText(card, o.shownV)
+  if vt and o.blind and card.kind == "enemy" then vt = "?" end
+  local hasStatus = card.kind == "enemy" and card.status
+  if vt then
+    local big = card.kind == "boss" and not o.narrow
+    local plus = (card.kind == "potion" or card.kind == "mana" or card.kind == "gold" or card.kind == "heart") and vt ~= "?"
+    local tw = index((plus and "+" or "") .. vt, fx + 13, fy + TOP / 2 + 2, inkFor(card.kind), a, big)
+    if big then
+      suit(card.kind, fx + 13 + tw + 18, fy + TOP / 2 + 2, a, 28)
+    else
+      suit(card.kind, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16)
+    end
+  end
+  corners(w, h, col, a, vt ~= nil, hasStatus)
+  if hasStatus then
+    local sc = ({ poison = { 0.3, 0.65, 0.2 }, blind = { 0.45, 0.35, 0.75 }, powerless = { 0.85, 0.42, 0.12 } })[card.status]
+    lg.setColor(sc[1], sc[2], sc[3], a)
+    lg.circle("fill", w / 2 - 15, fy + TOP / 2 + 2, 4.5)
+  end
+  local label = labelFor(card)
+  if label then cardLabel(label, w, h, a) end
+  zoneMarks(card, w, h, a)
+  lg.pop()
+end
+
+-- карточка героя; o.run — бежит (перетаскивание), o.flash — получил урон
+function D.hero(o, heroName, heroId)
+  local w, h = D.CW, D.CH
+  local face = getFace({ kind = "hero" }, w, h)
+  local t = love.timer.getTime()
+  lg.push()
+  lg.translate(o.x, o.y)
+  lg.rotate((o.rot or 0) - 0.012)
+  lg.scale(o.sx or 1, o.sy or o.sx or 1)
+  local fx, fy = -w / 2, -h / 2
+  lg.setColor(1, 0.8, 0.4, 0.10 + 0.05 * math.sin(t * 3))
+  for i = 1, 3 do roundRect("fill", fx - 3 * i, fy - 3 * i, w + 6 * i, h + 6 * i, 9 + 3 * i) end
+  shadow(w, h, 1)
+  lg.setColor(1, 1, 1)
+  lg.draw(face, fx, fy)
+  local base = S.hero[heroId or "wanderer"] or "knight_m"
+  local name = base
+  if (o.flash or 0) > 0.15 and S.has(base .. "_hit") then name = base .. "_hit"
+  elseif o.run and S.has(base .. "_run") then name = base .. "_run" end
+  local ground = h / 2 - BOT - 5
+  lg.setColor(0.35, 0.25, 0.15, 0.25)
+  lg.ellipse("fill", 0, ground, 26, 4)
+  lg.setColor(1, 1, 1)
+  S.draw(name, 0, ground, { scale = S.fit(base, w - 30, h - TOP - BOT - 10, 3, 5), t = t, fps = o.run and 12 or 7 })
+  if (o.flash or 0) > 0 then
+    lg.setBlendMode("add")
+    lg.setColor(1, 0.3, 0.3, o.flash * 0.6)
+    lg.draw(face, fx, fy)
+    lg.setBlendMode("alpha")
+  end
+  local col = frameCol.hero
+  local pc = { col[1] * 0.85, col[2] * 0.85, col[3] * 0.85 }
+  -- здоровье и броня героя — индексы его карты
+  if o.hp then
+    suit("potion", fx + 18, fy + TOP / 2 + 2, 1, 14)
+    local tw = index(tostring(o.hp), fx + 27, fy + TOP / 2 + 2, INK_RED, 1)
+    lg.setFont(A.fonts.ui12)
+    lg.setColor(INK[1], INK[2], INK[3], 0.6)
+    lg.print("/" .. o.maxHp, fx + 28 + tw, fy + TOP / 2 - 1)
+  else
+    pip(fx + 15, fy + TOP / 2 + 2, pc, 1)
+  end
+  if o.armor and o.armor > 0 then
+    lg.setFont(A.fonts.card22)
+    local s = tostring(o.armor)
+    local sw = A.fonts.card22:getWidth(s)
+    lg.setColor(0.3, 0.36, 0.44)
+    lg.print(s, w / 2 - 25 - sw, fy + TOP / 2 + 2 - A.fonts.card22:getHeight() / 2)
+    suit("shield", w / 2 - 16, fy + TOP / 2 + 2, 1, 14)
+  else
+    pip(w / 2 - 15, fy + TOP / 2 + 2, pc, 1)
+  end
+  pip(fx + 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
+  pip(w / 2 - 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
+  cardLabel(heroName, w, h, 1)
+  lg.pop()
+end
+
+-- иконка-спрайт в HUD/модалках: центр (x, y), вписать в size
+function D.icon(name, x, y, size, tint, a)
+  local d = S.defs[name]
+  if not d then return end
+  local sc = S.fit(name, size, size, 1, 6)
+  if tint then lg.setColor(tint[1], tint[2], tint[3], a or 1) else lg.setColor(1, 1, 1, a or 1) end
+  S.draw(name, x, y + d.bh * sc / 2, { scale = sc, frame = (name:match("^chest") and 1) or nil })
+end
+
+-- иконка предмета
+function D.itemIcon(id, x, y, size, a)
+  local n = S.item[id] or "px_gem"
+  D.icon(n, x, y, size, (not S.item[id]) and D.itemColor(id) or nil, a)
+end
+
+return D

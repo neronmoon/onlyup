@@ -1,0 +1,1057 @@
+-- Вид забега: спрайты карт, проигрыватель событий (корутина), HUD, модалка выбора.
+local G = require("core.game")
+local A = require("client.assets")
+local T = require("client.tween")
+local FX = require("client.fx")
+local D = require("client.draw")
+
+local V = {}
+local SND = require("client.sfx")
+local lg = love.graphics
+
+V.BASEY, V.RS = 765, 200
+local CW, CH = D.CW, D.CH
+
+function V.laneX(l) return A.W / 2 + (l - 2) * (CW + D.GAP) end
+V.colX = V.laneX
+function V.heroX() return V.laneX(G.heroLane(V.s)) end
+function V.rowY(r) return V.BASEY - r * V.RS end
+
+local statusNames = { poison = "Яд", stealth = "Скрытность", blind = "Слепота", powerless = "Бессилие", guard = "Защита" }
+local statusColors = { poison = { 0.45, 1, 0.3 }, stealth = { 0.6, 0.7, 1 }, blind = { 0.65, 0.5, 0.95 }, powerless = { 1, 0.55, 0.2 }, guard = { 0.8, 0.85, 0.9 } }
+V.statusNames = statusNames
+
+---------------------------------------------------------------- состояние вида
+function V.start(s)
+  V.s = s
+  V.sprites = {}
+  V.queue = {}
+  V.co = nil
+  V.waitT = 0
+  V.speed = 1
+  V.hover = nil
+  V.selected = nil
+  V.previewCache = {}
+  V.invGlow, V.invPop = {}, {}
+  V.banner = nil
+  V.lag = nil
+  V.modalA = 0
+  V.s = s
+  V.hero = { x = V.heroX(), y = V.rowY(0), sx = 1, sy = 1, rot = 0, flash = 0 }
+  V.disp = {}
+  V.syncDisp()
+  V.vgrid = V.gridOf(s)
+  for r = 1, G.STORED_ROWS do
+    for c = 1, G.COLS do
+      local card = s.board[r][c]
+      if not V.sprites[card] then
+        local sp = V.newSprite(card, r, c, 0)
+        local y = sp.y
+        sp.y = y - 500; sp.rot = (love.math.random() - 0.5) * 0.6
+        T.to(sp, 0.4, { y = y, a = 1, rot = 0 }, "outBack", 0.35 + 0.05 * ((G.STORED_ROWS - r) * 3 + c))
+      end
+    end
+  end
+  V.hero.y = V.rowY(0) + 300
+  T.to(V.hero, 0.45, { y = V.rowY(0) }, "outBack", 0.2)
+  V.showBanner(s.level.idx, G.Enemies.biomes[s.level.biome].name, s.level.boss.name)
+  SND.music(s.level.biome)
+end
+
+function V.syncDisp()
+  local h = V.s.hero
+  local d = V.disp
+  d.hp, d.maxHp, d.armor, d.mana, d.maxMana, d.gold, d.trophies = h.hp, h.maxHp, h.armor, h.mana, h.maxMana, h.gold, h.trophies
+  d.st = {}
+  for k, v in pairs(h.st) do d.st[k] = v end
+end
+
+function V.gridOf(s)
+  local g = {}
+  for r = 1, G.STORED_ROWS do
+    g[r] = {}
+    for c = 1, G.COLS do g[r][c] = s.board[r][c] end
+  end
+  return g
+end
+
+function V.slotPos(card, r, c)
+  if card.kind == "boss" then return A.W / 2, V.rowY(r) end
+  return V.laneX(card.lx or c), V.rowY(r)
+end
+
+function V.newSprite(card, r, c, alpha)
+  local x, y = V.slotPos(card, r, c)
+  local sp = { card = card, x = x, y = y, sx = 1, sy = 1, rot = 0, a = alpha or 1, flash = 0, shownV = card.v, r = r, c = c }
+  V.sprites[card] = sp
+  return sp
+end
+
+local function spriteAt(r, c)
+  local row = V.vgrid[r]
+  local card = row and row[c]
+  return card and V.sprites[card], card
+end
+
+local function killSprite(sp, how)
+  if not sp then return end
+  V.sprites[sp.card] = nil
+  sp.dying = true
+  V.dying = V.dying or {}
+  V.dying[#V.dying + 1] = sp
+  local function done(o) o.dead = true end
+  if how == "shatter" then
+    local col = A.colors[sp.card.kind] or A.colors.enemy
+    FX.burst("hit", sp.x, sp.y, 26, 40, { col[1] * 1.5, col[2] * 1.5, col[3] * 1.5 })
+    FX.burst("dust", sp.x, sp.y, 10, 40)
+    T.to(sp, 0.18, { sx = 1.25, sy = 1.25, a = 0 }, "outQuad", 0, done)
+  elseif how == "pickup" then
+    T.to(sp, 0.2, { sx = 1.3, sy = 1.3, a = 0, y = sp.y - 20 }, "outQuad", 0, done)
+  elseif how == "fall" then
+    T.to(sp, 0.35, { y = sp.y + 260, a = 0, rot = (love.math.random() - 0.5) * 0.8 }, "inQuad", love.math.random() * 0.1, done)
+  else
+    T.to(sp, 0.15, { a = 0, sx = 0.8, sy = 0.8 }, "inQuad", 0, done)
+  end
+end
+
+---------------------------------------------------------------- проигрыватель
+local function wait(t) V.waitT = t; coroutine.yield() end
+
+function V.showBanner(idx, biome, boss)
+  local desc = ""
+  for _, b in ipairs(G.Enemies.bosses) do if b.name == boss then desc = " — " .. b.desc end end
+  V.banner = { a = 0, y = 380, title = "Уровень " .. idx .. " / " .. G.LEVELS, sub = biome, boss = "Босс: " .. boss .. desc }
+  T.to(V.banner, 0.25, { a = 1, y = 360 }, "outCubic")
+  T.to(V.banner, 0.4, { a = 0 }, "inQuad", 1.3, function() V.banner = nil end)
+end
+
+local H = {}
+local hurtNow -- объявлена ниже (после hurtFx)
+
+function H.move(e)
+  local tx, ty = V.laneX(e.x or e.col), V.rowY(1)
+  local hero = V.hero
+  SND.play("step", 0.6)
+  if e.kind == "enemy" or e.kind == "boss" then
+    T.to(hero, 0.12, { x = tx, y = ty + 70, sy = 0.92 }, "outQuad")
+    wait(0.12)
+  else
+    T.to(hero, 0.16, { x = tx, y = ty, sy = 1 }, "outQuad")
+    T.to(hero, 0.08, { sx = 1.08, sy = 0.92 }, "outQuad", 0.16)
+    T.to(hero, 0.12, { sx = 1, sy = 1 }, "outBack", 0.24)
+    local sp = spriteAt(1, e.col)
+    if sp and e.kind ~= "path" then
+      wait(0.12)
+      local burst = ({ gold = "gold", potion = "heal", heart = "heal", mana = "mana", shield = "armor", toxin = "poison", blade = "magic", item = "magic" })[e.kind]
+      if burst then FX.burst(burst, sp.x, sp.y, 24, 30) end
+      killSprite(sp, "pickup")
+      V.vgrid[1][e.col] = nil
+      wait(0.06)
+    else
+      wait(0.16)
+    end
+  end
+end
+
+function H.attack(e)
+  local sp = spriteAt(1, e.col)
+  local hero = V.hero
+  T.to(hero, 0.07, { y = V.rowY(1) + 30 }, "inQuad")
+  wait(0.07)
+  if sp then sp.flash = 1; T.to(sp, 0.2, { flash = 0 }) end
+  SND.play(e.boss and "bosshit" or "hit", 1)
+  hurtNow()
+  FX.doShake(e.boss and 16 or 9)
+  FX.doHitstop(e.boss and 0.12 or 0.07)
+  FX.burst("hit", hero.x, hero.y - 60, 30)
+  wait(0.1)
+  if sp and not e.boss then SND.play("shatter", 0.6); killSprite(sp, "shatter"); V.vgrid[1][e.col] = nil end
+  T.to(hero, 0.12, { y = V.rowY(1), sy = 1 }, "outQuad")
+  wait(0.08)
+end
+
+-- визуал потери HP без паузы (вызывается и в момент удара)
+local function hurtFx(e)
+  local d = V.disp
+  d.armor = math.max(0, d.armor - (e.armor or 0))
+  -- «хвост» полосы HP: светлый кусок держится и тает
+  if e.n > 0 then
+    V.lag = V.lag or { hp = d.hp }
+    if V.lag.hp < d.hp then V.lag.hp = d.hp end
+    T.cancel(V.lag)
+    T.to(V.lag, 0.35, { hp = d.hp - e.n }, "inQuad", 0.3)
+  end
+  d.hp = d.hp - e.n
+  local hero = V.hero
+  if e.src == "poison" then
+    SND.play("poison", 0.5, 0.8)
+    FX.float("-" .. e.n, hero.x + 40, hero.y - 50, { 0.5, 1, 0.3 }, "num14")
+    FX.burst("poison", hero.x, hero.y, 10, 30)
+    return "poison"
+  end
+  if e.armor and e.armor > 0 then FX.float("-" .. e.armor, hero.x - 40, hero.y - 70, { 0.75, 0.8, 0.9 }, "num20"); FX.burst("armor", hero.x, hero.y, 16, 30) end
+  if e.n > 0 then
+    SND.play("hurt", 0.9)
+    FX.float("-" .. e.n, hero.x + 30, hero.y - 80, { 1, 0.3, 0.3 }, "num28", true)
+    FX.hurtVignette(math.min(1, 0.3 + e.n / 8))
+    hero.flash = 1; T.to(hero, 0.3, { flash = 0 })
+  end
+end
+
+function H.hurt(e)
+  if hurtFx(e) == "poison" then wait(0.08) else wait(0.1) end
+end
+
+-- урон от удара показываем ровно в момент контакта: проигрываем ближайшие hurt
+-- этой атаки сразу и помечаем их сыгранными
+local stopAt = { move = true, attack = true, eattack = true, scroll = true, level = true, power = true, choice = true }
+function hurtNow()
+  local evs = V.events
+  for i = V.evIndex + 1, #evs do
+    local ev = evs[i]
+    if stopAt[ev.t] then break end
+    if ev.t == "hurt" and not ev.done then ev.done = true; hurtFx(ev) end
+  end
+end
+
+function H.trophy(e)
+  V.disp.trophies = V.disp.trophies + e.n
+  FX.float("+" .. e.n .. " трофеев", V.hero.x, V.hero.y - 110, { 0.95, 0.9, 0.75 }, "ui16b")
+end
+
+function H.heal(e)
+  SND.play("heal", 0.8)
+  V.disp.hp = math.min(V.disp.maxHp, V.disp.hp + e.n)
+  FX.float("+" .. e.n, V.hero.x + 30, V.hero.y - 70, { 0.4, 1, 0.5 }, "num20")
+  FX.burst("heal", V.hero.x, V.hero.y, 18, 40)
+  wait(0.08)
+end
+
+function H.maxhp(e)
+  SND.play("heal", 0.9, 1.25)
+  V.disp.maxHp = V.disp.maxHp + e.n
+  V.disp.hp = V.disp.hp + e.n
+  FX.float("+" .. e.n .. " макс. HP", V.hero.x, V.hero.y - 90, { 1, 0.5, 0.6 }, "ui16b")
+  FX.burst("heal", V.hero.x, V.hero.y, 24, 40)
+  wait(0.1)
+end
+
+function H.armor(e)
+  if (e.n or 0) > 0 then SND.play("armor", 0.8) end
+  V.disp.armor = e.total
+  if e.n ~= 0 then
+    FX.float((e.n > 0 and "+" or "") .. e.n, V.hero.x - 40, V.hero.y - 70, { 0.8, 0.85, 0.95 }, "num20")
+  end
+  FX.burst("armor", V.hero.x, V.hero.y, 18, 40)
+  wait(0.08)
+end
+
+function H.mana(e)
+  if (e.n or 0) > 0 then SND.play("mana", 0.7) end
+  V.disp.mana = math.min(V.disp.maxMana, V.disp.mana + e.n)
+  if e.n > 0 then FX.float("+" .. e.n, V.hero.x + 40, V.hero.y - 60, { 0.5, 0.7, 1 }, "num20") end
+  FX.burst("mana", V.hero.x, V.hero.y, 18, 40)
+  wait(0.08)
+end
+
+function H.gold(e)
+  SND.play("coin", 0.8)
+  V.disp.gold = V.disp.gold + e.n
+  FX.float("+" .. e.n, V.hero.x + 40, V.hero.y - 60, { 1, 0.85, 0.3 }, "num20")
+  FX.burst("gold", V.hero.x, V.hero.y - 20, 20, 20)
+  wait(0.06)
+end
+
+function H.status(e)
+  if e.status == "poison" then SND.play("poison", 0.7) elseif e.status == "stealth" then SND.play("whoosh", 0.6, 1.6) else SND.play("deny", 0.7) end
+  V.disp.st[e.status] = e.total
+  local c = statusColors[e.status] or { 1, 1, 1 }
+  FX.float(statusNames[e.status] .. " +" .. e.n, V.hero.x, V.hero.y - 100, c, "ui16b")
+  if e.status == "poison" then FX.burst("poison", V.hero.x, V.hero.y, 20, 40) end
+  wait(0.08)
+end
+
+function H.item(e)
+  SND.play("pickup", 0.9)
+  local def = G.Items.list[e.item]
+  FX.float(def.name, A.W / 2, 600, D.itemColor(e.item), "ui22b", true)
+  FX.burst("magic", V.hero.x, V.hero.y, 30, 30)
+  V.invPop[e.item] = 1
+  wait(0.2)
+end
+
+function H.proc(e)
+  SND.play("proc", 0.7)
+  V.invGlow[e.item] = 1
+  wait(0.1)
+end
+
+function H.ehit(e)
+  SND.play("hit", 0.45, 1.35)
+  local sp = spriteAt(e.row, e.col)
+  if not sp then return end
+  sp.flash = 1; T.to(sp, 0.25, { flash = 0 })
+  sp.shownV = (sp.shownV or 0) - e.n
+  sp.sx, sp.sy = 1.12, 0.9
+  T.to(sp, 0.25, { sx = 1, sy = 1 }, "outElastic")
+  FX.float("-" .. e.n, sp.x + 20, sp.y - 40, { 1, 0.9, 0.5 }, "num20")
+  FX.burst("hit", sp.x, sp.y, 14, 30)
+  wait(0.06)
+end
+
+function H.edie(e)
+  SND.play("shatter", 0.7)
+  local sp = spriteAt(e.row, e.col)
+  if sp then killSprite(sp, "shatter") end
+  V.vgrid[e.row][e.col] = nil
+  FX.doShake(5)
+  wait(0.08)
+end
+
+function H.scroll(e)
+  local g = V.vgrid
+  local gone = table.remove(g, 1)
+  -- пройденный ряд уезжает вниз и гаснет
+  local seen = {}
+  for c = 1, G.COLS do
+    local card = gone and gone[c]
+    local sp = card and V.sprites[card]
+    if sp and not seen[sp] then
+      seen[sp] = true
+      V.sprites[card] = nil
+      sp.dying = true
+      V.dying = V.dying or {}
+      V.dying[#V.dying + 1] = sp
+      T.to(sp, 0.24, { y = sp.y + V.RS, a = 0, sx = 0.9, sy = 0.9 }, "outCubic", 0, function(o) o.dead = true end)
+    end
+  end
+  local newRow = V.final[G.STORED_ROWS]
+  g[G.STORED_ROWS] = { newRow[1], newRow[2], newRow[3] }
+  for c = 1, G.COLS do
+    local card = newRow[c]
+    if not V.sprites[card] then
+      local sp = V.newSprite(card, G.STORED_ROWS + 1, c, 0)
+    end
+  end
+  for r = 1, G.STORED_ROWS do
+    for c = 1, G.COLS do
+      local card = g[r][c]
+      local sp = card and V.sprites[card]
+      if sp then
+        local x, y = V.slotPos(card, r, c)
+        T.to(sp, 0.24, { x = x, y = y, a = 1 }, "outCubic", (G.COLS - c) * 0.015)
+      end
+    end
+  end
+  T.to(V.hero, 0.24, { y = V.rowY(0) }, "outCubic")
+  wait(0.2)
+end
+
+function H.eattack(e)
+  local sp = spriteAt(e.row, e.col)
+  local hero = V.hero
+  if sp then
+    local ox, oy = sp.x, sp.y
+    SND.play("eswing", 0.7)
+    T.to(sp, 0.06, { y = oy - 14, sx = 1.1, sy = 1.1 }, "outQuad")
+    wait(0.06)
+    T.to(sp, 0.08, { x = ox + (hero.x - ox) * 0.6, y = oy + (hero.y - oy) * 0.6 }, "inQuad")
+    wait(0.08)
+    SND.play("hit", 0.85, 0.85)
+    hurtNow()
+    FX.doShake(9)
+    FX.doHitstop(0.07)
+    FX.burst("hit", hero.x, hero.y - 40, 26)
+    killSprite(sp, "fade")
+  end
+  V.vgrid[e.row][e.col] = nil
+  wait(0.04)
+end
+
+function H.eblocked(e)
+  SND.play("blocked", 0.7)
+  local sp = spriteAt(e.row, e.col)
+  if sp then
+    T.to(sp, 0.06, { rot = 0.12 }, "outQuad")
+    T.to(sp, 0.2, { rot = 0 }, "outElastic", 0.06)
+    FX.float(e.why == "stealth" and "не видит" or "мимо", sp.x, sp.y + 40, { 0.7, 0.75, 1 }, "ui16b")
+  end
+  wait(0.1)
+end
+
+function H.ebuff(e)
+  SND.play("buff", 0.6)
+  local sp = spriteAt(e.row, e.col)
+  if not sp then return end
+  sp.shownV = (sp.shownV or 0) + e.n
+  sp.sx, sp.sy = 1.15, 1.15
+  T.to(sp, 0.25, { sx = 1, sy = 1 }, "outBack")
+  FX.burst("hit", sp.x, sp.y - 40, 6, 20, { 1, 0.3, 0.2 })
+end
+
+function H.spawn(e)
+  SND.play("spawn", 0.7)
+  local old = spriteAt(e.row, e.col)
+  if old then killSprite(old, "fade") end
+  local card = V.final[e.row][e.col]
+  V.vgrid[e.row][e.col] = card
+  local sp = V.newSprite(card, e.row, e.col, 0)
+  sp.sx, sp.sy = 0.3, 0.3
+  T.to(sp, 0.3, { sx = 1, sy = 1, a = 1 }, "outBack")
+  FX.burst("dust", sp.x, sp.y, 14, 40)
+  wait(0.15)
+end
+
+function H.level(e)
+  SND.play("whoosh", 0.8, 0.8)
+  SND.music(V.s.level.biome)
+  for card, sp in pairs(V.sprites) do killSprite(sp, "fall") end
+  V.sprites = {}
+  wait(0.3)
+  local s = V.s
+  V.vgrid = {}
+  -- значения с учётом будущих ehit/ebuff в этой пачке
+  local adj = {}
+  for i = V.evIndex + 1, #V.events do
+    local ev = V.events[i]
+    if ev.t == "ehit" then adj[ev.row * 10 + ev.col] = (adj[ev.row * 10 + ev.col] or 0) + ev.n end
+    if ev.t == "ebuff" then adj[ev.row * 10 + ev.col] = (adj[ev.row * 10 + ev.col] or 0) - ev.n end
+  end
+  for r = 1, G.STORED_ROWS do
+    V.vgrid[r] = {}
+    for c = 1, G.COLS do
+      local card = V.final[r][c]
+      V.vgrid[r][c] = card
+      if not V.sprites[card] then
+        local sp = V.newSprite(card, r, c, 0)
+        local x, y = sp.x, sp.y
+        sp.y = y - 500; sp.rot = (love.math.random() - 0.5) * 0.6
+        if card.v then sp.shownV = card.v + (adj[r * 10 + c] or 0) end
+        T.to(sp, 0.35, { y = y, a = 1, rot = 0 }, "outBack", 0.05 * ((G.STORED_ROWS - r) * 3 + c))
+      end
+    end
+  end
+  T.to(V.hero, 0.3, { x = V.heroX(), y = V.rowY(0) }, "outCubic")
+  V.showBanner(e.idx, e.biome, e.boss)
+  wait(0.7)
+end
+
+function H.bossdie(e)
+  SND.play("bossdie", 1, 1, 0)
+  local sp = spriteAt(1, 2)
+  if sp then
+    FX.burst("hit", sp.x, sp.y, 80, 160, { 0.8, 0.3, 1 })
+    FX.burst("gold", sp.x, sp.y, 40, 120)
+    killSprite(sp, "shatter")
+  end
+  FX.doShake(18); FX.doFlash({ 1, 1, 1 }, 0.8); FX.doHitstop(0.14)
+  FX.float("ПОБЕДА НАД БОССОМ", A.W / 2, 420, { 1, 0.85, 0.4 }, "num14", true)
+  wait(0.5)
+end
+
+function H.choice(e)
+  if e.kind == "boss_reward" then SND.play("levelup", 0.8) else SND.play("chest", 0.9) end
+end
+
+function H.chosen(e)
+  SND.play(e.idx == 0 and "click" or "pickup", 0.8)
+end
+
+function H.spend(e)
+  SND.play("coin", 0.7, 0.8)
+  if e.cur == "gold" then V.disp.gold = V.disp.gold - e.n else V.disp.trophies = V.disp.trophies - e.n end
+end
+
+function H.power(e)
+  SND.play("power", 0.8)
+  local p = G.Heroes.powers[e.id]
+  V.disp.mana = V.disp.mana - e.cost
+  FX.doFlash({ 1, 0.85, 0.4 }, 0.5)
+  FX.burst("magic", V.hero.x, V.hero.y, 60, 30)
+  FX.float(p.name .. "!", A.W / 2, 560, { 1, 0.9, 0.5 }, "ui22b", true)
+  V.hero.sx, V.hero.sy = 1.2, 1.2
+  T.to(V.hero, 0.3, { sx = 1, sy = 1 }, "outElastic")
+  wait(0.25)
+end
+
+function H.shuffle(e)
+  SND.play("whoosh", 0.7, 1.3)
+  local s = V.s
+  V.vgrid = V.gridOf(s)
+  for r = 1, G.STORED_ROWS do
+    for c = 1, G.COLS do
+      local card = V.vgrid[r][c]
+      local sp = V.sprites[card]
+      if sp then
+        local x, y = V.slotPos(card, r, c)
+        T.to(sp, 0.12, { rot = (love.math.random() - 0.5) * 0.8, sx = 0.85, sy = 0.85 }, "outQuad")
+        T.to(sp, 0.35, { x = x, y = y }, "inOutQuad", 0.05)
+        T.to(sp, 0.2, { rot = 0, sx = 1, sy = 1 }, "outBack", 0.35)
+      end
+    end
+  end
+  wait(0.5)
+end
+
+function H.revive(e)
+  SND.play("chime", 1, 1, 0)
+  V.disp.hp = e.hp
+  FX.doFlash({ 1, 1, 1 }, 1)
+  FX.float("Второе дыхание!", A.W / 2, 520, { 1, 0.9, 0.6 }, "ui22b", true)
+  FX.burst("heal", V.hero.x, V.hero.y, 60, 40)
+  wait(0.4)
+end
+
+function H.death(e)
+  SND.play("death", 1, 1, 0)
+  FX.doShake(20)
+  FX.hurtVignette(1)
+  T.to(V.hero, 0.6, { rot = 0.4, a = 0.3, y = V.hero.y + 30 }, "outQuad")
+  wait(0.7)
+end
+
+function H.win(e)
+  SND.play("win", 1, 1, 0)
+  FX.doFlash({ 1, 0.9, 0.5 }, 1)
+  FX.burst("gold", A.W / 2, 400, 120, 200)
+  wait(0.6)
+end
+
+local function runBatch(batch)
+  V.events = batch.events
+  V.final = batch.final
+  for i = 1, #batch.events do
+    V.evIndex = i
+    local e = batch.events[i]
+    local h = H[e.t]
+    if h and not e.done then h(e) end
+  end
+  -- финальная синхронизация (страховка от рассинхрона)
+  local s = V.s
+  V.vgrid = V.gridOf(s)
+  local live = {}
+  for r = 1, G.STORED_ROWS do
+    for c = 1, G.COLS do
+      local card = s.board[r][c]
+      live[card] = true
+      local sp = V.sprites[card]
+      if not sp then sp = V.newSprite(card, r, c, 0) end
+      local x, y = V.slotPos(card, r, c)
+      sp.shownV = card.v
+      if math.abs(sp.x - x) > 1 or math.abs(sp.y - y) > 1 or sp.a < 1 then
+        T.to(sp, 0.12, { x = x, y = y, a = 1 }, "outQuad")
+      end
+    end
+  end
+  for card, sp in pairs(V.sprites) do if not live[card] then killSprite(sp, "fade") end end
+  if not s.over then
+    T.to(V.hero, 0.12, { x = V.heroX(), y = V.rowY(0) }, "outQuad")
+  end
+  V.syncDisp()
+end
+
+function V.push(events)
+  V.queue[#V.queue + 1] = { events = events, final = V.gridOf(V.s) }
+  V.previewCache = {}
+end
+
+function V.busy()
+  return V.co ~= nil or #V.queue > 0
+end
+
+function V.update(dt)
+  if FX.hitstop > 0 then
+    FX.hitstop = FX.hitstop - dt
+    dt = dt * 0.05
+  end
+  local sdt = dt * V.speed
+  T.update(sdt)
+  FX.update(sdt)
+  if V.dying then
+    local i = 1
+    while i <= #V.dying do if V.dying[i].dead then table.remove(V.dying, i) else i = i + 1 end end
+  end
+  for id, v in pairs(V.invGlow) do V.invGlow[id] = v - sdt * 2.5; if V.invGlow[id] <= 0 then V.invGlow[id] = nil end end
+  for id, v in pairs(V.invPop) do V.invPop[id] = v - sdt * 2; if V.invPop[id] <= 0 then V.invPop[id] = nil end end
+  if not V.co and #V.queue > 0 then
+    local batch = table.remove(V.queue, 1)
+    V.co = coroutine.create(runBatch)
+    V.waitT = 0
+    local ok, err = coroutine.resume(V.co, batch)
+    if not ok then error(err) end
+  elseif V.co then
+    V.waitT = V.waitT - sdt
+    if V.waitT <= 0 then
+      local ok, err = coroutine.resume(V.co)
+      if not ok then error(err) end
+    end
+  end
+  if V.co and coroutine.status(V.co) == "dead" then V.co = nil end
+  V.speed = (#V.queue > 0) and 2.5 or (V.fast and 2 or 1)
+  -- модалка
+  local want = (V.s.pending and not V.busy()) and 1 or 0
+  if math.abs(V.modalA - want) > 0.001 then
+    V.modalA = V.modalA + (want - V.modalA) * math.min(1, dt * 14)
+    if math.abs(V.modalA - want) < 0.01 then V.modalA = want end
+  end
+end
+
+function V.hitHero(x, y)
+  return math.abs(x - V.hero.x) < CW / 2 and math.abs(y - V.hero.y) < CH / 2
+end
+
+function V.animating()
+  return V.dragging or V.busy() or T.active() or FX.busy() or FX.hitstop > 0 or (V.dying and #V.dying > 0)
+    or next(V.invGlow) ~= nil or next(V.invPop) ~= nil or V.banner ~= nil
+    or (V.s.pending and V.modalA < 1) or (not V.s.pending and V.modalA > 0)
+end
+
+---------------------------------------------------------------- ввод
+function V.moveTargetAt(x, y, loose)
+  local s = V.s
+  if s.over or s.pending then return nil end
+  local ry = V.rowY(1)
+  local pad = loose and 50 or 0
+  if y < ry - CH / 2 - pad or y > ry + CH / 2 + pad then return nil end
+  local boss = s.board[1][1].kind == "boss"
+  local best, bd = nil, 1e9
+  for c = 1, G.COLS do
+    if G.canMove(s, c) then
+      local cx = V.laneX(G.laneOf(s, 1, c))
+      local dd = math.abs(cx - x)
+      -- босс: ближайшая разрешённая колонка; иначе — карта под пальцем
+      if (boss or dd < CW / 2 + (loose and 12 or 0)) and dd < bd then best, bd = c, dd end
+    end
+  end
+  return best
+end
+
+function V.previewFor(col)
+  if not V.previewCache[col] then
+    V.previewCache[col] = G.preview(V.s, { type = "move", col = col }) or {}
+  end
+  return V.previewCache[col]
+end
+
+V.menuBtn = { 10, 10, 92, 34 }
+V.powerBtn = { x = 486, y = 908, r = 40 }
+
+function V.hitPower(x, y)
+  local b = V.powerBtn
+  return (x - b.x) ^ 2 + (y - b.y) ^ 2 <= b.r * b.r
+end
+
+-- раскладка инвентаря
+local INV_X, INV_Y, INV_S, INV_G = 20, 920, 26, 8
+function V.invRects()
+  local rects = {}
+  local perRow = math.floor((A.W - 2 * INV_X + INV_G) / (INV_S + INV_G))
+  for i, it in ipairs(V.s.items) do
+    local row = math.floor((i - 1) / perRow)
+    local col = (i - 1) % perRow
+    rects[i] = { x = INV_X + col * (INV_S + INV_G), y = INV_Y + row * (INV_S + INV_G), w = INV_S, h = INV_S, it = it }
+  end
+  return rects
+end
+
+function V.itemAt(x, y)
+  for _, r in ipairs(V.invRects()) do
+    if x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then return r end
+  end
+end
+
+function V.cardAt(x, y)
+  for r = 1, G.visibleRows(V.s) do
+    for c = 1, G.COLS do
+      local card = V.s.board[r][c]
+      local cx, cy = V.slotPos(card, r, c)
+      local w = card.kind == "boss" and CW * 3 + 2 * D.GAP or CW
+      if math.abs(x - cx) < w / 2 and math.abs(y - cy) < CH / 2 then return card, r, c end
+    end
+  end
+end
+
+-- модалка: прямоугольники вариантов
+function V.optionRects()
+  local p = V.s.pending
+  if not p then return {} end
+  local rects = {}
+  local n = #p.options
+  local h, gap = 118, 14
+  local total = n * h + (n - 1) * gap
+  local y0 = 470 - total / 2
+  for i = 1, n do rects[i] = { x = 40, y = y0 + (i - 1) * (h + gap), w = A.W - 80, h = h, idx = i } end
+  if p.canSkip then rects[#rects + 1] = { x = A.W / 2 - 110, y = y0 + total + 26, w = 220, h = 52, idx = 0 } end
+  return rects
+end
+
+function V.optionAt(x, y)
+  for _, r in ipairs(V.optionRects()) do
+    if x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then return r.idx end
+  end
+end
+
+---------------------------------------------------------------- отрисовка
+local zoneText = { front = "бьёт прямо вниз", fan = "бьёт веером (3 клетки)", lunge = "бьёт прямо, достаёт через ряд", passive = "не бьёт; пока виден — враги растут" }
+local kindText = {
+  potion = function(c) return "Зелье", "+" .. c.v .. " HP" end,
+  mana = function(c) return "Зелье маны", "+" .. c.v .. " маны" end,
+  shield = function(c) return "Щит", "Броня станет " .. c.v .. " (заменяет текущую)" end,
+  gold = function(c) return "Золото", "+" .. c.v .. " золота" end,
+  heart = function(c) return "Сердце", "+1 к макс. HP" end,
+  toxin = function(c) return "Ядовитая лужа", "Яд +" .. c.v end,
+  blade = function(c) return "Клинок", c.v .. " урона всем видимым врагам" end,
+  chest = function() return "Сундук", "Выбери 1 из 3 наград" end,
+  merchant = function() return "Торговец", "Купить предмет за золото" end,
+  trophy_chest = function() return "Сундук трофеев", "Редкие предметы за трофеи" end,
+  curse_chest = function() return "Проклятый сундук", "Проклятие + редкий предмет, или заплати 5 HP" end,
+}
+
+function V.tooltipFor(card)
+  if card.kind == "enemy" then
+    local def = G.Enemies.list[card.id]
+    local v = card.v
+    local reach = ({ front = "прямо перед тобой", fan = "перед тобой или по диагонали", lunge = "прямо перед тобой, даже через ряд" })[card.zone]
+    local d
+    if card.zone == "passive" then
+      d = "Шагнёшь на него — потеряешь " .. v .. " HP и убьёшь его.\nСам не бьёт, но пока он виден, другие враги усиливаются."
+    else
+      d = "Шагнёшь на него — потеряешь " .. v .. " HP (сначала уходит броня) и убьёшь его.\nОбойдёшь — ударит на " .. v .. ", если окажется " .. reach .. ", и исчезнет."
+    end
+    if card.status then d = d .. "\nПри ударе: " .. statusNames[card.status] .. "." end
+    return def.name, d
+  elseif card.kind == "boss" then
+    local bd
+    for _, b in ipairs(G.Enemies.bosses) do if b.id == card.id then bd = b end end
+    return card.name .. " — " .. card.v, "Босс. Обойти нельзя: шагни в него. " .. (bd and bd.desc or "")
+  elseif card.kind == "item" then
+    local def = G.Items.list[card.id]
+    return def.name, def.desc
+  elseif kindText[card.kind] then
+    return kindText[card.kind](card)
+  end
+end
+
+-- пиксельная панель: чёрный контур, фаска, тёмная середина
+-- гладкая тёмная панель: скругление, мягкая тень, тонкая линия цвета
+local function panel(x, y, w, h, a, col)
+  col = col or { 0.62, 0.47, 0.24 }
+  for i = 3, 0, -1 do
+    lg.setColor(0, 0, 0, 0.12 * a)
+    lg.rectangle("fill", x - i, y + 4 - i, w + 2 * i, h + 2 * i, 12 + i, 12 + i)
+  end
+  lg.setColor(0.085, 0.07, 0.09, 0.97 * a)
+  lg.rectangle("fill", x, y, w, h, 12, 12)
+  lg.setLineWidth(1.5)
+  lg.setColor(col[1], col[2], col[3], 0.7 * a)
+  lg.rectangle("line", x + 0.75, y + 0.75, w - 1.5, h - 1.5, 12, 12)
+end
+V.panel = panel
+
+local function drawTooltip(title, desc, x, y)
+  local w = 330
+  lg.setFont(A.fonts.ui14)
+  local _, lines = A.fonts.ui14:getWrap(desc or "", w - 24)
+  local h = 42 + #lines * A.fonts.ui14:getHeight()
+  x = math.max(10, math.min(A.W - w - 10, x - w / 2))
+  y = math.max(70, y - h - 10)
+  -- подсказка как карточка из того же бумажного набора
+  lg.setColor(0, 0, 0, 0.35)
+  lg.rectangle("fill", x + 3, y + 5, w, h, 8, 8)
+  lg.setColor(0.3, 0.24, 0.19)
+  lg.rectangle("fill", x - 1, y - 1, w + 2, h + 2, 9, 9)
+  lg.setColor(0.93, 0.89, 0.8)
+  lg.rectangle("fill", x, y, w, h, 8, 8)
+  lg.setFont(A.fonts.ui16b)
+  lg.setColor(0.45, 0.12, 0.1)
+  lg.print(title, x + 12, y + 8)
+  lg.setFont(A.fonts.ui14)
+  lg.setColor(0.16, 0.12, 0.1)
+  lg.printf(desc or "", x + 12, y + 32, w - 24)
+end
+
+local function bar(x, y, w, h, v, max, col, label, lag)
+  lg.setColor(0.02, 0.015, 0.03)
+  lg.rectangle("fill", x - 2, y - 2, w + 4, h + 4)
+  lg.setColor(col[1] * 0.25, col[2] * 0.25, col[3] * 0.25)
+  lg.rectangle("fill", x, y, w, h)
+  local p = math.max(0, math.min(1, v / max))
+  local fw = math.floor(w * p / 4) * 4
+  if lag and lag > v then
+    local lw = math.floor(w * math.max(0, math.min(1, lag / max)) / 2) * 2
+    lg.setColor(1, 0.92, 0.85)
+    lg.rectangle("fill", x, y, lw, h)
+  end
+  lg.setColor(col)
+  if p > 0 then lg.rectangle("fill", x, y, math.max(4, fw), h) end
+  lg.setColor(1, 1, 1, 0.25)
+  lg.rectangle("fill", x, y, fw, 2)
+  lg.setColor(0, 0, 0, 0.25)
+  lg.rectangle("fill", x, y + h - 2, fw, 2)
+  if label then
+    lg.setFont(A.fonts.px10)
+    lg.setColor(1, 1, 1)
+    lg.printf(label, x, y + h / 2 - 5, w, "center")
+  end
+end
+
+-- мягкое затемнение без жёстких краёв (верх/низ экрана, чтобы текст читался)
+local fadeMesh
+local function fade(y0, y1, a0, a1)
+  local m = love.graphics.newMesh({
+    { 0, y0, 0, 0, 0, 0, 0, a0 }, { A.W, y0, 0, 0, 0, 0, 0, a0 },
+    { A.W, y1, 0, 0, 0, 0, 0, a1 }, { 0, y1, 0, 0, 0, 0, 0, a1 },
+  }, "fan", "static")
+  return m
+end
+
+function V.drawHud()
+  local s, d = V.s, V.disp
+  if not fadeMesh then fadeMesh = { top = fade(0, 70, 0.6, 0), bot = fade(830, 960, 0, 0.85) } end
+  lg.setColor(0.03, 0.025, 0.04, 1)
+  lg.draw(fadeMesh.top)
+  lg.draw(fadeMesh.bot)
+
+  -- выход в меню (забег сохранён, «Продолжить» в меню вернёт сюда)
+  do
+    local b = V.menuBtn
+    lg.setColor(0.06, 0.05, 0.06, 0.75)
+    lg.rectangle("fill", b[1], b[2], b[3], b[4], b[4] / 2, b[4] / 2)
+    lg.setFont(A.fonts.ui16b)
+    lg.setColor(0.92, 0.87, 0.78)
+    lg.printf("‹  Меню", b[1], b[2] + b[4] / 2 - A.fonts.ui16b:getHeight() / 2, b[3], "center")
+  end
+  -- нижняя строка 1: мана (значок + камни), золото, трофеи
+  local my = 893
+  D.suit("mana", 26, my, 1, 16)
+  for i = 1, d.maxMana do
+    local x = 46 + (i - 1) * 19
+    if i <= d.mana then
+      lg.setColor(0.32, 0.55, 1)
+      lg.circle("fill", x, my, 6.5)
+      lg.setColor(0.75, 0.88, 1, 0.8)
+      lg.circle("fill", x - 2, my - 2, 2)
+    else
+      lg.setColor(0.32, 0.4, 0.6, 0.5)
+      lg.setLineWidth(1.5)
+      lg.circle("line", x, my, 5.5)
+    end
+  end
+  lg.setFont(A.fonts.hud20)
+  local gx = 46 + d.maxMana * 19 + 14
+  D.suit("gold", gx, my + 1, 1, 18)
+  lg.setColor(1, 0.84, 0.4)
+  lg.print(tostring(d.gold), gx + 14, my - 13)
+  local tx = gx + 32 + A.fonts.hud20:getWidth(tostring(d.gold))
+  D.icon("skull", tx, my, 18)
+  lg.setColor(0.93, 0.9, 0.84)
+  lg.print(tostring(d.trophies), tx + 14, my - 13)
+  -- нижняя строка 2: предметы, за ними статусы
+  local nInv = #V.invRects()
+  local sx = INV_X + nInv * (INV_S + INV_G) + (nInv > 0 and 6 or 0)
+  lg.setFont(A.fonts.ui14)
+  for _, k in ipairs({ "poison", "stealth", "blind", "powerless", "guard" }) do
+    local v = d.st[k] or 0
+    if v > 0 then
+      local txt = statusNames[k] .. " " .. v
+      lg.setColor(statusColors[k])
+      lg.print(txt, sx, INV_Y + 3)
+      sx = sx + A.fonts.ui14:getWidth(txt) + 14
+    end
+  end
+  -- умение: медальон, кольцо заполняется маной
+  local b = V.powerBtn
+  local p = G.Heroes.powers[s.hero.power]
+  local cost = G.powerCost(s)
+  local can = G.canUsePower(s) and not V.busy()
+  local t = love.timer.getTime()
+  lg.setColor(0.07, 0.055, 0.09, 0.95)
+  lg.circle("fill", b.x, b.y, b.r)
+  lg.setLineWidth(3)
+  lg.setColor(0.25, 0.22, 0.3)
+  lg.circle("line", b.x, b.y, b.r - 4)
+  local prog = math.min(1, d.mana / math.max(1, cost))
+  if prog > 0 then
+    if can then lg.setColor(0.95, 0.78, 0.4, 0.85 + 0.15 * math.sin(t * 4)) else lg.setColor(0.42, 0.55, 0.95) end
+    lg.arc("line", "open", b.x, b.y, b.r - 4, -math.pi / 2, -math.pi / 2 + prog * math.pi * 2, 48)
+  end
+  lg.setFont(A.fonts.ui16b)
+  lg.setColor(1, 0.95, 0.85, can and 1 or 0.55)
+  lg.printf(p.name, b.x - b.r, b.y - 16, b.r * 2, "center")
+  lg.setFont(A.fonts.ui12)
+  lg.setColor(0.6, 0.7, 1, can and 1 or 0.6)
+  lg.printf(math.min(d.mana, cost) .. "/" .. cost, b.x - b.r, b.y + 4, b.r * 2, "center")
+  -- предметы: только иконки
+  for _, r in ipairs(V.invRects()) do
+    local c = D.itemColor(r.it.id)
+    local pop = V.invPop[r.it.id] or 0
+    local glow = V.invGlow[r.it.id] or 0
+    local sc = 1 + pop * 0.4 + glow * 0.15
+    lg.push()
+    lg.translate(r.x + r.w / 2, r.y + r.h / 2)
+    lg.scale(sc)
+    lg.setColor(c[1], c[2], c[3], 0.18)
+    lg.circle("fill", 0, 0, r.w / 2 + 1)
+    D.itemIcon(r.it.id, 0, 0, math.min(r.w, r.h) - 6)
+    if r.it.n > 1 then
+      lg.setFont(A.fonts.ui12)
+      lg.setColor(1, 1, 1)
+      lg.print(tostring(r.it.n), r.w / 2 - 6, r.h / 2 - 12)
+    end
+    if glow > 0 then
+      lg.setBlendMode("add")
+      lg.setColor(c[1], c[2], c[3], glow)
+      lg.circle("fill", 0, 0, r.w / 2 + 4)
+      lg.setBlendMode("alpha")
+    end
+    lg.pop()
+  end
+end
+
+function V.drawBoard()
+  local s = V.s
+  local vr = G.visibleRows(s)
+  local blind = (V.disp.st.blind or 0) > 0
+  local hoverCol = (not V.busy() and V.dragging) and V.hover or nil
+  -- снизу вверх, туман сверху
+  local list = {}
+  for card, sp in pairs(V.sprites) do list[#list + 1] = sp end
+  table.sort(list, function(a, b) return a.y < b.y end)
+  for _, sp in ipairs(list) do
+    local r = 0
+    for rr = 1, G.STORED_ROWS do
+      for cc = 1, G.COLS do if V.vgrid[rr] and V.vgrid[rr][cc] == sp.card then r = rr end end
+    end
+    sp.fog = (r > vr) or (r == 0 and sp.y < V.rowY(vr) - 20)
+    sp.blind = blind
+    sp.hl = false
+    if hoverCol and r == 1 and not V.busy() then
+      if sp.card.kind == "boss" or sp.card == s.board[1][hoverCol] then sp.hl = true end
+    end
+    D.card(sp.card, sp)
+  end
+  if V.dying then for _, sp in ipairs(V.dying) do D.card(sp.card, sp) end end
+  V.hero.run = V.dragging
+  V.hero.hp, V.hero.maxHp, V.hero.armor = V.disp.hp, V.disp.maxHp, V.disp.armor
+  D.hero(V.hero, G.Heroes.list[s.heroId].name, s.heroId)
+end
+
+function V.drawModal()
+  local a = V.modalA
+  if a <= 0.01 then return end
+  local p = V.s.pending
+  lg.setColor(0, 0, 0, 0.65 * a)
+  lg.rectangle("fill", 0, 0, A.W, A.H)
+  if not p then return end
+  local titles = { chest = "Сундук", merchant = "Торговец", trophy_chest = "Сундук трофеев", curse_chest = "Проклятый сундук", boss_reward = "Награда за босса" }
+  local off = (1 - a) * 60
+  local rects = V.optionRects()
+  local ty = (rects[1] and rects[1].y or 300) - 64 + off
+  lg.setFont(A.fonts.px20)
+  lg.setColor(1, 0.85, 0.45, a)
+  lg.printf(titles[p.kind] or "", 0, ty, A.W, "center")
+  for _, r in ipairs(V.optionRects()) do
+    local y = r.y + off
+    if r.idx == 0 then
+      panel(r.x, y, r.w, r.h, a)
+      lg.setFont(A.fonts.ui16b)
+      lg.setColor(0.85, 0.85, 0.9, a)
+      lg.printf("Пропустить", r.x, y + 15, r.w, "center")
+    else
+      local o = p.options[r.idx]
+      local afford = G.canAfford(V.s, o)
+      panel(r.x, y, r.w, r.h, a)
+      local title, desc, col = "", "", A.colors.text
+      local iconKind
+      if o.t == "item" then
+        local def = G.Items.list[o.id]
+        title, desc, col = def.name, def.desc, D.itemColor(o.id)
+        iconKind = "gem"
+      elseif o.t == "bundle" then
+        local n1 = o.ids[1] and G.Items.list[o.ids[1]].name or "—"
+        local n2 = o.ids[2] and G.Items.list[o.ids[2]].name or "—"
+        title, desc, col = "Взять оба", "Проклятие: " .. n1 .. " + " .. n2, A.colors.cursed
+        iconKind = "gem"
+      elseif o.t == "pay_hp" then title, desc = "Откупиться", "Потерять " .. o.v .. " HP и уйти"
+      elseif o.t == "potion" and o.label == "full" then title, desc = "Лекарь", "Полностью восстановить HP"
+      elseif o.t == "potion" then title, desc = "Зелье", "+" .. o.v .. " HP"
+      elseif o.t == "mana" then title, desc = "Зелье маны", "+" .. o.v .. " маны"
+      elseif o.t == "heart" then title, desc = "Сердце", "+1 к макс. HP"
+      elseif o.t == "shield" then title, desc = "Щит", "Броня " .. o.v
+      elseif o.t == "gold" then title, desc = "Золото", "+" .. o.v .. " золота" end
+      -- иконка
+      local icx, icy = r.x + 52, y + r.h / 2
+      if o.t == "item" then D.itemIcon(o.id, icx, icy, 56, a)
+      elseif o.t == "bundle" then D.icon("chest_mimic_open", icx, icy, 56, nil, a)
+      else
+        local ic = ({ potion = "flask_big_red", mana = "flask_big_blue", heart = "ui_heart_full", shield = "px_shield", gold = "coin", pay_hp = "ui_heart_empty" })[o.t]
+        if ic then D.icon(ic, icx, icy, 56, nil, a) end
+      end
+      lg.setFont(A.fonts.ui22b)
+      lg.setColor(col[1], col[2], col[3], a * (afford and 1 or 0.5))
+      lg.print(title, r.x + 100, y + 14)
+      lg.setFont(A.fonts.ui14)
+      lg.setColor(A.colors.text[1], A.colors.text[2], A.colors.text[3], a * (afford and 1 or 0.5))
+      lg.printf(desc, r.x + 100, y + 46, r.w - 120)
+      if o.price then
+        lg.setFont(A.fonts.ui14)
+        if afford then lg.setColor(1, 0.85, 0.4, a) else lg.setColor(1, 0.3, 0.3, a) end
+        lg.printf(o.price .. (o.cur == "gold" and " золота" or " трофеев"), r.x, y + r.h - 22, r.w - 14, "right")
+      end
+    end
+  end
+end
+
+function V.drawBanner()
+  local b = V.banner
+  if not b then return end
+  -- подложка, чтобы название читалось поверх карт
+  panel(30, b.y - 22, A.W - 60, 120, b.a, { 0.75, 0.58, 0.3 })
+  lg.setFont(A.fonts.ui14)
+  lg.setColor(0.85, 0.72, 0.5, b.a)
+  lg.printf(b.title, 0, b.y - 4, A.W, "center")
+  lg.setFont(A.fonts.card34)
+  lg.setColor(0.96, 0.92, 0.84, b.a)
+  lg.printf(b.sub, 0, b.y + 16, A.W, "center")
+  lg.setFont(A.fonts.ui14)
+  lg.setColor(0.9, 0.6, 0.55, b.a)
+  lg.printf(b.boss, 0, b.y + 66, A.W, "center")
+end
+
+function V.drawTooltips(mx, my)
+  do return end -- подсказки при наведении отключены
+  if V.busy() or V.s.pending or V.dragging then return end
+  local it = mx and V.itemAt(mx, my)
+  if it then
+    local def = G.Items.list[it.it.id]
+    local rar = def.cursed and "Проклятие" or ({ common = "Обычный", rare = "Редкий", legendary = "Легендарный" })[def.rarity]
+    drawTooltip(def.name .. (it.it.n > 1 and (" ×" .. it.it.n) or ""), rar .. ". " .. def.desc, it.x + it.w / 2, it.y)
+    return
+  end
+  if mx and my < 865 then
+    local card, r, c = V.cardAt(mx, my)
+    if card and card.kind ~= "path" and r <= G.visibleRows(V.s) then
+      local t, d = V.tooltipFor(card)
+      if t and (V.disp.st.blind or 0) > 0 and card.kind == "enemy" then t, d = "???", "Вы ослеплены." end
+      if t then
+        -- для соседних клеток — точный итог шага
+        if r == 1 and math.abs(c - V.s.hero.col) <= 1 then
+          local pv = V.previewFor(c)
+          if pv and pv.hp then
+            local o
+            if pv.dead then o = "смерть"
+            elseif pv.hp < 0 then o = pv.hp .. " HP"
+            elseif pv.hp > 0 then o = "+" .. pv.hp .. " HP"
+            else o = "HP не изменится" end
+            if pv.armor and pv.armor ~= 0 and not pv.dead then o = o .. ", броня " .. (pv.armor > 0 and "+" or "") .. pv.armor end
+            d = d .. "\n\nШагнёшь сюда — итог хода вместе с ударами врагов: " .. o .. "."
+          end
+        end
+        local x, y = V.slotPos(card, r, c)
+        drawTooltip(t, d, x, y - CH / 2)
+      end
+    end
+  end
+end
+
+return V

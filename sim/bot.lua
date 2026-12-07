@@ -1,0 +1,51 @@
+-- Простой бот: перебор ходов с просмотром вперёд на depth ходов (клон состояния).
+local G = require("core.game")
+local Items = require("core.data.items")
+
+local B = {}
+
+local rarityScore = { common = 6, rare = 10, legendary = 16 }
+
+local function evaluate(s)
+  if s.over then return s.won and 1e6 or -1e6 + s.level.idx * 1000 end
+  local h = s.hero
+  local v = h.hp * 4 + math.min(h.armor, 20) * 2.2 + h.mana * 0.8 + h.gold * 0.25 + h.trophies * 0.2
+  v = v + h.maxHp * 2
+  v = v - h.st.poison * 1.5 + h.st.stealth * 1.5
+  v = v + s.level.idx * 200 + s.level.rowCursor * 3
+  for i = 1, #s.items do
+    local def = Items.list[s.items[i].id]
+    v = v + (def.cursed and -4 or rarityScore[def.rarity]) * s.items[i].n
+  end
+  if s.pending then v = v + 5 end
+  return v
+end
+B.evaluate = evaluate
+
+local function search(s, depth)
+  if depth == 0 or s.over then return evaluate(s) end
+  local best = -math.huge
+  local acts = G.legal(s)
+  for i = 1, #acts do
+    local c = G.clone(s)
+    G.act(c, acts[i])
+    local v = search(c, depth - 1)
+    if v > best then best = v end
+  end
+  return best
+end
+
+function B.choose(s, depth)
+  depth = depth or 2
+  local acts = G.legal(s)
+  local best, bestA = -math.huge, acts[1]
+  for i = 1, #acts do
+    local c = G.clone(s)
+    G.act(c, acts[i])
+    local v = search(c, depth - 1)
+    if v > best then best, bestA = v, acts[i] end
+  end
+  return bestA
+end
+
+return B

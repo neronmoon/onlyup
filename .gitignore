@@ -1,0 +1,11 @@
+.env
+.DS_Store
+.playwright-mcp/
+web/node_modules/
+web/dist/
+web/game.love
+web/package*.json
+assets/packs/
+assets/art/
+docs/asset-review/
+.play/
