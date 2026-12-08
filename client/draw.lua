@@ -795,28 +795,17 @@ function D.hero(o, heroName, heroId)
   else
     pip(w / 2 - 15, fy + TOP / 2 + 2, pc, 1)
   end
-  -- мана: ряд делений внизу карты по цене умения; лишняя мана — «+N» справа
+  -- мана — индекс внизу слева, как здоровье сверху: флакон, число и «/цена умения»
   if o.cost and o.cost > 0 then
-    local n, m = o.cost, o.mana or 0
-    local gap = 3
-    local segW = math.min(24, (w - 40 - gap * (n - 1)) / n)
-    local tot = segW * n + gap * (n - 1)
-    local x0, y0 = -tot / 2, h / 2 - 15
+    local m, n = o.mana or 0, o.cost
+    local my = h / 2 - TOP / 2 - 2
     local full = m >= n
-    for i = 1, n do
-      local x = x0 + (i - 1) * (segW + gap)
-      lg.setColor(0.3, 0.26, 0.2, 0.22)
-      lg.rectangle("fill", x, y0, segW, 7, 3.5, 3.5)
-      if i <= m then
-        if full then lg.setColor(0.32, 0.55, 1, 0.75 + 0.25 * math.sin(t * 5)) else lg.setColor(0.22, 0.4, 0.82) end
-        lg.rectangle("fill", x, y0, segW, 7, 3.5, 3.5)
-      end
-    end
-    if m > n then
-      lg.setFont(A.fonts.ui12)
-      lg.setColor(0.22, 0.4, 0.82)
-      lg.print("+" .. (m - n), x0 + tot + 5, y0 + 3 - A.fonts.ui12:getHeight() / 2)
-    end
+    suit("mana", fx + 18, my, 1, 14)
+    local mc = full and { 0.2, 0.42, 0.95 } or { 0.22, 0.36, 0.7 }
+    local tw = index(tostring(m), fx + 27, my, mc, 1)
+    lg.setFont(A.fonts.ui12)
+    lg.setColor(INK[1], INK[2], INK[3], 0.6)
+    lg.print("/" .. n, fx + 28 + tw, my - 3)
   end
   -- статусы прямо на карте: оттенок + значки с числом у левого края
   local st = o.st or {}
