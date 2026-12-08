@@ -1126,7 +1126,7 @@ local TAG = {
   monster = { 0.75, 0.3, 0.26 }, calm = { 0.45, 0.55, 0.45 }, supply = { 0.4, 0.6, 0.8 }, find = { 0.7, 0.5, 0.3 },
   item = { 0.85, 0.7, 0.3 }, trap = { 0.4, 0.62, 0.3 }, gray = { 0.55, 0.53, 0.5 }, portal = { 0.6, 0.45, 0.8 },
 }
-local ZONE_SHORT = { front = "Бьёт прямо вниз", fan = "Бьёт вниз и наискось", lunge = "Бьёт вниз через ряд" }
+local ZONE_SHORT = { front = "Бьёт только прямо вниз (красная клетка)", fan = "Бьёт прямо и наискосок (красные клетки)", lunge = "Бьёт вниз через ряд" }
 local function stTag(k) return { statusNames[k], D.ST_COL[k] } end
 
 function V.infoSpec(info)
@@ -1134,7 +1134,7 @@ function V.infoSpec(info)
   local w, h, T, B = D.CW, D.CH, D.TOP, D.BOT
   local P = {
     value = { -w / 2 + 24, -h / 2 + T / 2 + 2 }, corner = { w / 2 - 17, -h / 2 + T / 2 + 2 },
-    swords = { w / 2 - 22, h / 2 - B - 12 }, arrows = { 0, h / 2 - B - 9 }, pic = { 0, -10 },
+    swords = { w / 2 - 22, h / 2 - B - 12 }, arrows = { -14, h / 2 - B - 10 }, pic = { 0, -10 },
   }
   local sp = { call = {}, tags = {}, lines = {} }
   local function call(at, text, side) sp.call[#sp.call + 1] = { at = at, text = text, side = side or (at[1] < 0 and "L" or "R") } end

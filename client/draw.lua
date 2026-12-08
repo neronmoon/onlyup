@@ -424,23 +424,23 @@ local function zoneMarks(card, w, h, a, ink)
     lg.setColor(1, 1, 1, a)
     S.draw(S.aggro, w / 2 - 22, h / 2 - D.BOT - 4, { scale = 2 })
   end
-  local cx, y = 0, h / 2 - D.BOT - 9
-  if ink then lg.setColor(ink[1], ink[2], ink[3], 0.8 * a) else lg.setColor(0.6, 0.16, 0.13, a) end
-  local function arrow(dx, dy)
-    -- пиксельная стрелка вниз
-    local x0, y0 = math.floor(cx + dx), math.floor(y + dy)
-    lg.rectangle("fill", x0 - 5, y0 - 3, 10, 2)
-    lg.rectangle("fill", x0 - 3, y0 - 1, 6, 2)
-    lg.rectangle("fill", x0 - 1, y0 + 1, 2, 2)
+  -- схема удара: три клетки под монстром (наискосок влево, прямо, наискосок вправо);
+  -- красные — куда он бьёт. У мирных схемы нет.
+  if card.zone == "passive" then return end
+  local cw, ch, gap = 13, 15, 3
+  local y = h / 2 - D.BOT - 4 - ch
+  local hit = card.zone == "fan" and { true, true, true } or { false, true, false }
+  for i = 1, 3 do
+    local x = (i - 2) * (cw + gap) - cw / 2
+    if hit[i] then
+      lg.setColor(0.72, 0.16, 0.13, a)
+      lg.rectangle("fill", x, y, cw, ch, 2, 2)
+    else
+      lg.setColor(0.45, 0.38, 0.33, 0.55 * a)
+      lg.setLineWidth(1.2)
+      lg.rectangle("line", x + 0.6, y + 0.6, cw - 1.2, ch - 1.2, 2, 2)
+    end
   end
-  local function diag(dx, dir)
-    local x0, y0 = math.floor(cx + dx), math.floor(y)
-    for i = 0, 2 do lg.rectangle("fill", x0 + dir * i * 3, y0 + i * 3 - 3, 3, 3) end
-  end
-  if card.zone == "front" then arrow(0, 2)
-  elseif card.zone == "fan" then diag(-22, -1); arrow(0, 2); diag(22, 1)
-  elseif card.zone == "lunge" then arrow(0, -3); arrow(0, 4)
-  elseif card.zone == "passive" then lg.rectangle("fill", cx - 3, y - 3, 6, 6) end
 end
 
 
