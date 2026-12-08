@@ -86,7 +86,7 @@ H.powers.pickpocket = { name = "Обчистить", cost = 3, tip = "Чем б�
     G.addGold(s, 3 * n, "power"); G.addStatus(s, "stealth", 1) return true end }
 
 H.list = {
-  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 16, armor = 2, maxMana = 10,
+  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 18, armor = 2, maxMana = 10,
     items = { "apple" }, powers = { "spark", "whirl", "stance" } },
   poisoner = { name = "Отравительница", about = "Играет с ядом: яд на ней превращается в золото и ослабляет монстров. Рискованнее, но сильнее в долгом забеге.", hp = 13, armor = 2, maxMana = 10,
     items = { "venom_tithe", "acid_blood" }, powers = { "miasma", "drink_venom", "spark" } },

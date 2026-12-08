@@ -468,16 +468,8 @@ local function makeEnemy(s)
   if s.level.depth >= 3 and RNG.chance(s.rng, G.asc(s, 4) and 0.25 or 0.12) then v = v + 2 end
   if G.asc(s, 7) and s.level.depth >= 4 then v = v + 1 end
   v = math.max(1, v)
-  -- направление удара: иногда монстр бьёт только вбок или вбок + прямо
-  local zone = def.zone
-  if zone == "front" then
-    local r = RNG.int(s.rng, 1, 6)
-    if r == 1 then zone = "left" elseif r == 2 then zone = "right" end
-  elseif zone == "fan" then
-    local r = RNG.int(s.rng, 1, 6)
-    if r == 1 then zone = "frontleft" elseif r == 2 then zone = "frontright" end
-  end
-  return { kind = "enemy", id = id, v = v, zone = zone, status = def.status }
+  -- направление удара у вида монстра всегда одно и то же
+  return { kind = "enemy", id = id, v = v, zone = def.zone, status = def.status }
 end
 
 -- у края поля удар вбок разворачивается внутрь, чтобы не бить в пустоту
