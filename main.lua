@@ -316,12 +316,20 @@ function love.update(dt)
     local w = app.opts.info
     if w == "hero" then V.info = { hero = true }
     elseif w == "item" then if app.state.items[1] then V.info = { item = app.state.items[1] } end
-    elseif not (V.info and V.info.card and V.info.card.kind == w) then
+    elseif not V.info then
+      local kind, id = w:match("^([%w_]+):?([%w_]*)$")
       for r = 1, G.visibleRows(app.state) do
         for c = 1, G.COLS do
           local cd = app.state.board[r][c]
-          if cd.kind == w and not V.info then V.info = { card = cd, r = r, c = c } end
+          if cd.kind == kind and (id == "" or cd.id == id) and not V.info then V.info = { card = cd, r = r, c = c } end
         end
+      end
+      if not V.info and id ~= "" then
+        local cd = { kind = kind, id = id, v = 3 }
+        if kind == "enemy" then local d = G.Enemies.list[id]; cd.zone, cd.status = d.zone, d.status end
+        if kind == "trace" then cd.v = G.TRACES[id].v end
+        if kind == "boss" then cd.name = "Король упырей"; cd.v = 12 end
+        V.info = { card = cd }
       end
     end
   end

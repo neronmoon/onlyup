@@ -593,14 +593,17 @@ function D.card(card, o)
   -- картинка в окне
   local name, tint = spriteFor(card)
   if name then
-    local ground = h / 2 - BOT - (card.kind == "enemy" and 16 or 5)
+    -- картинка по центру окна (у монстра снизу место под схему удара)
+    local bottom = h / 2 - BOT - (card.kind == "enemy" and 22 or 6)
     local top = fy + TOP + 4
     local maxW = w - 26
     local lo, hi = 3, 5
     if wide then maxW, lo, hi = 200, 3, 4 end
     if card.kind == "enemy" then hi = 6 end
     if name == "portal" then lo, hi = 1, 2 end
-    local sc = S.fit(name, maxW, ground - top, lo, hi)
+    local sc = S.fit(name, maxW, bottom - top, lo, hi)
+    local sh = (S.defs[name] and S.defs[name].bh or 10) * sc
+    local ground = math.floor(top + (bottom - top + sh) / 2 + 0.5)
     local still = (card.kind == "chest" or card.kind == "trophy_chest" or card.kind == "curse_chest" or card.kind == "gold") and 1 or nil
     lg.setColor(0.35, 0.25, 0.15, 0.25 * a)
     local sw = (S.defs[name] and S.defs[name].bw or 10) * sc * 0.45
