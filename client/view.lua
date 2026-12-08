@@ -55,7 +55,7 @@ function V.start(s)
   end
   V.hero.y = V.rowY(0) + 300
   T.to(V.hero, 0.45, { y = V.rowY(0) }, "outBack", 0.2)
-  V.showBanner(s.level.idx, G.Enemies.biomes[s.level.biome].name, s.level.boss.name)
+  V.showBanner(s.level.idx, G.Enemies.biomes[s.level.biome].name, s.level.boss and s.level.boss.name, s.level.shrine)
   SND.music(s.level.biome)
 end
 
@@ -63,6 +63,7 @@ function V.syncDisp()
   local h = V.s.hero
   local d = V.disp
   d.hp, d.maxHp, d.armor, d.mana, d.maxMana, d.gold, d.trophies = h.hp, h.maxHp, h.armor, h.mana, h.maxMana, h.gold, h.trophies
+  d.ash = V.s.ash or 0
   d.st = {}
   for k, v in pairs(h.st) do d.st[k] = v end
 end
@@ -77,7 +78,7 @@ function V.gridOf(s)
 end
 
 function V.slotPos(card, r, c)
-  if card.kind == "boss" then return A.W / 2, V.rowY(r) end
+  if card.kind == "boss" or card.kind == "shrine" then return A.W / 2, V.rowY(r) end
   return V.laneX(card.lx or c), V.rowY(r)
 end
 
@@ -118,10 +119,12 @@ end
 ---------------------------------------------------------------- проигрыватель
 local function wait(t) V.waitT = t; coroutine.yield() end
 
-function V.showBanner(idx, biome, boss)
+function V.showBanner(idx, biome, boss, shrine)
   local desc = ""
   for _, b in ipairs(G.Enemies.bosses) do if b.name == boss then desc = " — " .. b.desc end end
-  V.banner = { a = 0, y = 380, title = "Уровень " .. idx .. " / " .. G.LEVELS, sub = biome, boss = "Босс: " .. boss .. desc }
+  local title = G.endless(V.s) and ("Бесконечная башня · этаж " .. idx) or ("Этаж " .. idx .. " / " .. G.LEVELS)
+  local line = shrine and "В конце этажа святилище: выбери благословение" or ("Босс: " .. (boss or "?") .. desc)
+  V.banner = { a = 0, y = 380, title = title, sub = shrine and "Святилище" or biome, boss = line }
   T.to(V.banner, 0.25, { a = 1, y = 360 }, "outCubic")
   T.to(V.banner, 0.4, { a = 0 }, "inQuad", 1.3, function() V.banner = nil end)
 end
@@ -440,8 +443,13 @@ function H.level(e)
     end
   end
   T.to(V.hero, 0.3, { x = V.heroX(), y = V.rowY(0) }, "outCubic")
-  V.showBanner(e.idx, e.biome, e.boss)
+  V.showBanner(e.idx, e.biome, e.boss, e.shrine)
   wait(0.7)
+end
+
+function H.ash(e)
+  V.disp.ash = e.total
+  FX.float("+" .. e.n .. " пепла", V.hero.x, V.hero.y - 130, { 1, 0.62, 0.3 }, "ui16b")
 end
 
 function H.bossdie(e)
@@ -625,7 +633,7 @@ function V.moveTargetAt(x, y, loose)
   local ry = V.rowY(1)
   local pad = loose and 50 or 0
   if y < ry - CH / 2 - pad or y > ry + CH / 2 + pad then return nil end
-  local boss = s.board[1][1].kind == "boss"
+  local boss = s.board[1][1].kind == "boss" or s.board[1][1].kind == "shrine"
   local best, bd = nil, 1e9
   for c = 1, G.COLS do
     if G.canMove(s, c) then
@@ -677,7 +685,7 @@ function V.cardAt(x, y)
     for c = 1, G.COLS do
       local card = V.s.board[r][c]
       local cx, cy = V.slotPos(card, r, c)
-      local w = card.kind == "boss" and CW * 3 + 2 * D.GAP or CW
+      local w = (card.kind == "boss" or card.kind == "shrine") and CW * 3 + 2 * D.GAP or CW
       if math.abs(x - cx) < w / 2 and math.abs(y - cy) < CH / 2 then return card, r, c end
     end
   end
@@ -858,6 +866,11 @@ function V.drawHud()
   D.icon("skull", tx, my, 18)
   lg.setColor(0.93, 0.9, 0.84)
   lg.print(tostring(d.trophies), tx + 14, my - 13)
+  -- пепел (с боссов, остаётся после забега)
+  local ax = tx + 32 + A.fonts.hud20:getWidth(tostring(d.trophies))
+  D.ember(ax, my, 9)
+  lg.setColor(1, 0.7, 0.4)
+  lg.print(tostring(d.ash or 0), ax + 14, my - 13)
   -- статусы героя рисуются на его карте (D.hero)
   -- умение: медальон, кольцо заполняется маной
   local b = V.powerBtn
@@ -875,12 +888,20 @@ function V.drawHud()
     if can then lg.setColor(0.95, 0.78, 0.4, 0.85 + 0.15 * math.sin(t * 4)) else lg.setColor(0.42, 0.55, 0.95) end
     lg.arc("line", "open", b.x, b.y, b.r - 4, -math.pi / 2, -math.pi / 2 + prog * math.pi * 2, 48)
   end
-  lg.setFont(A.fonts.ui16b)
-  lg.setColor(1, 0.95, 0.85, can and 1 or 0.55)
-  lg.printf(p.name, b.x - b.r, b.y - 16, b.r * 2, "center")
+  -- иконка умения; готово — светится и подписано «нажми»
+  if can then
+    lg.setColor(1, 0.85, 0.4, 0.18 + 0.1 * math.sin(t * 4))
+    lg.circle("fill", b.x, b.y, b.r - 7)
+  end
+  D.powerIcon(s.hero.power, b.x, b.y - 6, 17, can and 1 or 0.45)
   lg.setFont(A.fonts.ui12)
-  lg.setColor(0.6, 0.7, 1, can and 1 or 0.6)
-  lg.printf(math.min(d.mana, cost) .. "/" .. cost, b.x - b.r, b.y + 4, b.r * 2, "center")
+  lg.setColor(0.6, 0.7, 1, can and 1 or 0.7)
+  lg.printf(math.min(d.mana, cost) .. "/" .. cost, b.x - b.r, b.y + 13, b.r * 2, "center")
+  lg.setFont(A.fonts.ui12)
+  if can then
+    lg.setColor(1, 0.88, 0.5, 0.75 + 0.25 * math.sin(t * 5))
+    lg.printf(p.name .. " — нажми", b.x - 160, b.y - b.r - 20, 200, "right")
+  end
   -- предметы: только иконки
   for _, r in ipairs(V.invRects()) do
     local c = D.itemColor(r.it.id)
@@ -926,7 +947,7 @@ function V.drawBoard()
     sp.blind = blind
     sp.hl = false
     if hoverCol and r == 1 and not V.busy() then
-      if sp.card.kind == "boss" or sp.card == s.board[1][hoverCol] then sp.hl = true end
+      if sp.card.kind == "boss" or sp.card.kind == "shrine" or sp.card == s.board[1][hoverCol] then sp.hl = true end
     end
     D.card(sp.card, sp)
   end
@@ -984,7 +1005,7 @@ function V.drawModal()
   lg.setColor(0, 0, 0, 0.65 * a)
   lg.rectangle("fill", 0, 0, A.W, A.H)
   if not p then return end
-  local titles = { chest = "Сундук", merchant = "Торговец", trophy_chest = "Сундук трофеев", curse_chest = "Проклятый сундук", boss_reward = "Награда за босса" }
+  local titles = { chest = "Сундук", merchant = "Торговец", trophy_chest = "Сундук трофеев", curse_chest = "Проклятый сундук", boss_reward = "Награда за босса", shrine = "Святилище" }
   local off = (1 - a) * 60
   local rects = V.optionRects()
   local ty = (rects[1] and rects[1].y or 300) - 64 + off
@@ -1019,10 +1040,20 @@ function V.drawModal()
       elseif o.t == "mana" then title, desc = "Зелье маны", "+" .. o.v .. " маны"
       elseif o.t == "heart" then title, desc = "Сердце", "+1 к макс. HP"
       elseif o.t == "shield" then title, desc = "Щит", "Броня " .. o.v
-      elseif o.t == "gold" then title, desc = "Золото", "+" .. o.v .. " золота" end
+      elseif o.t == "gold" then title, desc = "Золото", "+" .. o.v .. " золота"
+      elseif o.t == "bless" then
+        local b = G.BLESS[o.id]
+        title, desc, col = b.name, b.desc, { 1, 0.85, 0.5 }
+        if o.id == "relic" and o.item then
+          local def = G.Items.list[o.item]
+          title, desc, col = "Реликвия: " .. def.name, def.desc, D.itemColor(o.item)
+        end
+      end
       -- иконка
       local icx, icy = r.x + 52, y + r.h / 2
-      if o.t == "item" then D.itemIcon(o.id, icx, icy, 56, a)
+      if o.t == "bless" and o.id == "relic" and o.item then D.itemIcon(o.item, icx, icy, 56, a)
+      elseif o.t == "bless" then D.icon(G.BLESS[o.id].icon or "angel", icx, icy, 56, nil, a)
+      elseif o.t == "item" then D.itemIcon(o.id, icx, icy, 56, a)
       elseif o.t == "bundle" then D.icon("chest_mimic_open", icx, icy, 56, nil, a)
       else
         local ic = ({ potion = "flask_big_red", mana = "flask_big_blue", heart = "ui_heart_full", shield = "px_shield", gold = "coin", pay_hp = "ui_heart_empty" })[o.t]

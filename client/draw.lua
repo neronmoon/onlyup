@@ -180,6 +180,7 @@ local frameCol = {
   shield = { 0.5, 0.55, 0.62 }, gold = { 0.72, 0.58, 0.24 }, heart = { 0.66, 0.26, 0.38 }, toxin = { 0.34, 0.56, 0.26 },
   blade = { 0.55, 0.57, 0.64 }, chest = { 0.58, 0.4, 0.22 }, trophy_chest = { 0.62, 0.6, 0.52 },
   curse_chest = { 0.45, 0.2, 0.52 }, merchant = { 0.26, 0.5, 0.4 }, hero = { 0.85, 0.66, 0.3 },
+  shrine = { 0.8, 0.68, 0.3 },
 }
 
 local function cardKey(card)
@@ -431,6 +432,62 @@ local function statusIcon(k, x, y, r, a, col)
   end
 end
 D.statusIcon = statusIcon
+
+-- иконки умений (вектор): r — радиус круга, в который вписана иконка
+local POWER_COL = { spark = { 1, 0.85, 0.3 }, whirl = { 0.45, 0.85, 1 }, stance = { 0.75, 0.82, 0.95 }, miasma = { 0.5, 0.9, 0.35 },
+  raise_dead = { 0.92, 0.9, 0.82 }, harvest = { 0.8, 0.5, 1 }, drink_venom = { 0.45, 0.95, 0.5 } }
+D.POWER_COL = POWER_COL
+function D.powerIcon(id, x, y, r, a)
+  a = a or 1
+  local c = POWER_COL[id] or { 1, 1, 1 }
+  lg.setColor(c[1], c[2], c[3], a)
+  local k = r / 20
+  if id == "spark" then
+    lg.polygon("fill", x + 3 * k, y - 15 * k, x - 9 * k, y + 2 * k, x - 1 * k, y + 2 * k, x - 4 * k, y + 15 * k, x + 9 * k, y - 3 * k, x + 1 * k, y - 3 * k)
+  elseif id == "whirl" then
+    lg.setLineWidth(3 * k)
+    lg.arc("line", "open", x, y, 13 * k, 0, math.pi * 1.5, 24)
+    lg.arc("line", "open", x + 2 * k, y, 7 * k, math.pi, math.pi * 2.6, 16)
+    lg.circle("fill", x + 13 * k, y, 3 * k)
+  elseif id == "stance" then
+    lg.polygon("fill", x - 12 * k, y - 13 * k, x + 12 * k, y - 13 * k, x + 11 * k, y + 2 * k, x, y + 15 * k, x - 11 * k, y + 2 * k)
+    lg.setColor(0.1, 0.1, 0.15, a)
+    lg.rectangle("fill", x - 2 * k, y - 8 * k, 4 * k, 14 * k)
+    lg.rectangle("fill", x - 7 * k, y - 3 * k, 14 * k, 4 * k)
+  elseif id == "miasma" then
+    lg.circle("fill", x - 7 * k, y + 4 * k, 7 * k)
+    lg.circle("fill", x + 6 * k, y + 5 * k, 6 * k)
+    lg.circle("fill", x, y - 5 * k, 8 * k)
+    lg.setColor(0.1, 0.2, 0.08, a)
+    lg.circle("fill", x - 3 * k, y - 6 * k, 1.8 * k); lg.circle("fill", x + 3 * k, y - 6 * k, 1.8 * k)
+  elseif id == "raise_dead" then
+    lg.circle("fill", x, y - 3 * k, 11 * k)
+    lg.rectangle("fill", x - 6 * k, y + 4 * k, 12 * k, 9 * k, 2 * k)
+    lg.setColor(0.1, 0.08, 0.1, a)
+    lg.circle("fill", x - 4.5 * k, y - 3 * k, 3.2 * k); lg.circle("fill", x + 4.5 * k, y - 3 * k, 3.2 * k)
+    lg.rectangle("fill", x - 1 * k, y + 7 * k, 2 * k, 6 * k)
+  elseif id == "harvest" then
+    lg.setLineWidth(3 * k)
+    lg.line(x + 8 * k, y - 14 * k, x - 6 * k, y + 15 * k)
+    lg.arc("fill", x + 8 * k, y - 14 * k, 14 * k, math.pi * 0.95, math.pi * 1.45, 12)
+    lg.setColor(0.07, 0.055, 0.09, a)
+    lg.arc("fill", x + 10 * k, y - 10 * k, 12 * k, math.pi * 0.95, math.pi * 1.5, 12)
+  elseif id == "drink_venom" then
+    lg.circle("fill", x - 3 * k, y + 5 * k, 9 * k)
+    lg.polygon("fill", x - 11.5 * k, y + 2 * k, x - 3 * k, y - 15 * k, x + 5.5 * k, y + 2 * k)
+    lg.setColor(1, 0.4, 0.45, a)
+    lg.polygon("fill", x + 9 * k, y - 12 * k, x + 15 * k, y - 4 * k, x + 11 * k, y - 4 * k, x + 11 * k, y + 2 * k, x + 7 * k, y + 2 * k, x + 7 * k, y - 4 * k, x + 3 * k, y - 4 * k)
+  end
+end
+
+-- пепел: тлеющий уголёк
+function D.ember(x, y, r, a)
+  a = a or 1
+  lg.setColor(0.95, 0.42, 0.15, a)
+  lg.polygon("fill", x, y - r * 1.2, x + r * 0.8, y + r * 0.1, x + r * 0.45, y + r * 0.85, x - r * 0.45, y + r * 0.85, x - r * 0.8, y + r * 0.1)
+  lg.setColor(1, 0.82, 0.35, a)
+  lg.polygon("fill", x, y - r * 0.35, x + r * 0.4, y + r * 0.35, x, y + r * 0.8, x - r * 0.4, y + r * 0.35)
+end
 local ST_ORDER = { "poison", "blind", "powerless", "stealth", "guard" }
 
 local function valueText(card, shownV)
@@ -455,7 +512,8 @@ local function labelFor(card)
   elseif k == "gold" then return "Золото"
   elseif k == "shield" then return "Щит"
   elseif k == "heart" then return "Сердце"
-  elseif k == "blade" then return "Клинок" end
+  elseif k == "blade" then return "Клинок"
+  elseif k == "shrine" then return "Святилище" end
 end
 
 -- пиксельная плашка
@@ -471,7 +529,8 @@ D.plate = plate
 -- o: {x,y,sx,sy,rot,a,flash,shownV,fog,blind,hl}
 function D.card(card, o)
   local w, h = D.CW, D.CH
-  if card.kind == "boss" and not o.narrow then w = D.CW * 3 + 2 * D.GAP end
+  local wide = (card.kind == "boss" or card.kind == "shrine") and not o.narrow
+  if wide then w = D.CW * 3 + 2 * D.GAP end
   if card.kind == "path" then
     if o.reach then
       -- свободная клетка, куда можно шагнуть: пульсирующая рамка и подпись
@@ -500,7 +559,7 @@ function D.card(card, o)
   local a = o.a or 1
   local t = love.timer.getTime()
   local j = jitter(card)
-  local js = card.kind == "boss" and 0.2 or 1
+  local js = wide and 0.2 or 1
   lg.push()
   lg.translate(o.x + j[2] * js, o.y + j[3] * js)
   lg.rotate((o.rot or 0) + j[1] * js)
@@ -532,7 +591,7 @@ function D.card(card, o)
     local top = fy + TOP + 4
     local maxW = w - 26
     local lo, hi = 3, 5
-    if card.kind == "boss" and not o.narrow then maxW, lo, hi = 200, 3, 4 end
+    if wide then maxW, lo, hi = 200, 3, 4 end
     if card.kind == "enemy" then hi = 6 end
     local sc = S.fit(name, maxW, ground - top, lo, hi)
     local still = (card.kind == "chest" or card.kind == "trophy_chest" or card.kind == "curse_chest" or card.kind == "gold") and 1 or nil

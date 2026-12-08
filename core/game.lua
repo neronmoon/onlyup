@@ -12,9 +12,10 @@ G.Items, G.Enemies, G.Heroes = Items, Enemies, Heroes
 G.COLS = 3
 G.STORED_ROWS = 4      -- в памяти 4 ряда вперёд (4-й — «туман»)
 G.BASE_VISIBLE = 3
-G.LEVELS = 8
+G.LEVELS = 10 -- этажей башни; каждый третий (кроме последнего) — святилище без босса
+G.SHRINE_EVERY = 3
 G.ENEMY_WEIGHT = tonumber(os and os.getenv and os.getenv("CG_EW") or "") or 80
-G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 0.5
+G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 0.9
 G.ENEMY_RAND = tonumber(os and os.getenv and os.getenv("CG_ER") or "") or 2
 G.BOSS_BASE = tonumber(os and os.getenv and os.getenv("CG_BB") or "") or 5
 G.KILL_MANA = tonumber(os and os.getenv and os.getenv("CG_KM") or "") or 1
@@ -47,6 +48,7 @@ function G.mod(s, key)
     local m = Items.list[it.id].mods
     if m and m[key] then sum = sum + m[key] * it.n end
   end
+  if s.bless and s.bless[key] then sum = sum + s.bless[key] end
   return sum
 end
 
@@ -286,11 +288,52 @@ G.ASCENSION = {
 }
 function G.asc(s, n) return (s.asc or 0) >= n end
 function G.price(s, p) return G.asc(s, 2) and math.ceil(p * 1.25) or p end
-function G.bossValue(s, d)
-  local v = (d == G.LEVELS) and 16 or (G.BOSS_BASE + d)
+-- режимы: "tower" — 10 этажей и финальный босс; "endless" — без конца, рекорд этажа
+function G.endless(s) return s.mode == "endless" end
+function G.isFinal(s, idx) return not G.endless(s) and idx == G.LEVELS end
+function G.isShrine(s, idx) return idx % G.SHRINE_EVERY == 0 and not G.isFinal(s, idx) end
+-- «глубина» для силы врагов и наград: святилища её почти не двигают
+function G.depthOf(idx) return idx - math.floor(idx / G.SHRINE_EVERY) end
+
+function G.bossValue(s, idx, d)
+  d = d or G.depthOf(idx)
+  local final = G.isFinal(s, idx)
+  local v = final and 16 or (G.BOSS_BASE + d)
+  if d > 7 then v = v + math.floor((d - 7) * 1.5) end -- бесконечная башня: боссы растут быстрее
   if G.asc(s, 1) then v = v + 2 end
-  if G.asc(s, 8) and d == G.LEVELS then v = v + 5 end
+  if G.asc(s, 8) and final then v = v + 5 end
   return v
+end
+
+-- пепел за босса: постоянная валюта, не сгорает при смерти
+function G.ashFor(s)
+  local d = s.level.depth
+  return 2 + math.floor(d / 2) + (G.isFinal(s, s.level.idx) and 6 or 0)
+end
+
+-- благословения святилища (на забег)
+G.BLESS = {
+  vigor = { name = "Кровь титана", desc = "+3 к макс. HP и полное лечение", icon = "ui_heart_full" },
+  temper = { name = "Закалка", desc = "Щиты дают +1 брони. Сейчас +3 брони", icon = "px_shield", mods = { shieldBonus = 1 } },
+  alchemy = { name = "Алхимия", desc = "Зелья лечат на 2 больше", icon = "flask_big_red", mods = { potionBonus = 2 } },
+  greed = { name = "Алчность", desc = "Золото с карт +2. Сейчас +10 золота", icon = "coin", mods = { goldBonus = 2 } },
+  focus = { name = "Ясность", desc = "Зелья маны +1. Сейчас +3 маны", icon = "flask_big_blue", mods = { manaBonus = 1 } },
+  edge = { name = "Острый клинок", desc = "Клинки бьют на 2 сильнее", icon = "weapon_knight_sword", mods = { bladeBonus = 2 } },
+  hearty = { name = "Живучесть", desc = "Сердца дают +1. Сейчас +1 к макс. HP", icon = "ui_heart_full", mods = { heartBonus = 1 } },
+  relic = { name = "Реликвия", desc = "", icon = nil },
+}
+G.BLESS_ORDER = { "vigor", "temper", "alchemy", "greed", "focus", "edge", "hearty", "relic" }
+
+function G.applyBless(s, id, itemId)
+  local b = G.BLESS[id]
+  s.bless = s.bless or {}
+  for k, v in pairs(b.mods or {}) do s.bless[k] = (s.bless[k] or 0) + v end
+  if id == "vigor" then G.addMaxHp(s, 3); G.heal(s, 999, "bless")
+  elseif id == "temper" then G.addArmor(s, 3, "bless")
+  elseif id == "greed" then G.addGold(s, 10, "bless")
+  elseif id == "focus" then G.addMana(s, 3, "bless")
+  elseif id == "hearty" then G.addMaxHp(s, 1)
+  elseif id == "relic" and itemId then G.addItem(s, itemId) end
 end
 
 local function depthValue(s, lo, hi, div)
@@ -379,6 +422,10 @@ local function genRow(s)
   L.rowCursor = L.rowCursor + 1
   local k = L.rowCursor
   if k == L.rowsTotal then
+    if L.shrine then
+      local sh = { kind = "shrine" }
+      return { sh, sh, sh }
+    end
     local boss = { kind = "boss", id = L.boss.id, v = L.boss.v, name = L.boss.name, trait = L.boss.trait }
     return { boss, boss, boss }
   elseif k > L.rowsTotal then
@@ -434,10 +481,15 @@ G.refillHoles = refillHoles
 
 ---------------------------------------------------------------- уровни
 local function startLevel(s, idx)
-  local d = idx
-  local biome = math.min(#Enemies.biomes, math.floor((d - 1) / 2) + 1)
+  local d = G.depthOf(idx)
+  local nb = #Enemies.biomes
+  local biome = math.floor((d - 1) / 2)
+  biome = G.endless(s) and (biome % nb + 1) or math.min(nb, biome + 1)
+  local shrine = G.isShrine(s, idx)
   local bossDef
-  if d == G.LEVELS then
+  if shrine then
+    bossDef = nil
+  elseif G.isFinal(s, idx) then
     bossDef = Enemies.bosses[#Enemies.bosses]
   else
     s.flags.bossesSeen = s.flags.bossesSeen or {}
@@ -449,16 +501,17 @@ local function startLevel(s, idx)
     bossDef = RNG.pick(s.rng, pool)
     s.flags.bossesSeen[bossDef.id] = true
   end
+  local rows = shrine and 7 or math.min(10 + d, 18)
   s.level = {
-    idx = idx, depth = d, biome = biome,
-    rowsTotal = 10 + d, rowCursor = 0,
-    merchantRow = math.floor((10 + d) / 2),
-    boss = { id = bossDef.id, name = bossDef.name, v = G.bossValue(s, d), trait = bossDef.trait },
+    idx = idx, depth = d, biome = biome, shrine = shrine or nil,
+    rowsTotal = rows, rowCursor = 0,
+    merchantRow = shrine and -1 or math.floor(rows / 2),
+    boss = bossDef and { id = bossDef.id, name = bossDef.name, v = G.bossValue(s, idx, d), trait = bossDef.trait } or nil,
   }
   s.flags.powerUsedThisLevel = false
   s.board = {}
   for r = 1, G.STORED_ROWS do s.board[r] = genRow(s) end
-  emit(s, { t = "level", idx = idx, biome = Enemies.biomes[biome].name, boss = bossDef.name })
+  emit(s, { t = "level", idx = idx, biome = Enemies.biomes[biome].name, boss = bossDef and bossDef.name, shrine = shrine or nil })
   fire(s, "onLevelStart", {})
 end
 
@@ -481,12 +534,21 @@ function G.new(opts)
       powerUses = 0, nakedBoss = 0, chests = 0, potions = 0 },
     over = false, won = false, pending = nil,
     asc = opts.asc or 0, locked = opts.locked,
+    mode = opts.mode or "tower", ash = 0, bless = {},
   }
+  -- постоянные улучшения (пепел): { vit, armor, mana, gold, potion, choice } -> уровень
+  local up = opts.upg or {}
+  s.hero.hp = s.hero.hp + (up.vit or 0); s.hero.maxHp = s.hero.maxHp + (up.vit or 0)
+  s.hero.armor = s.hero.armor + (up.armor or 0)
+  s.hero.mana = up.mana or 0
+  s.hero.gold = 5 * (up.gold or 0)
+  if (up.potion or 0) > 0 then s.bless.potionBonus = up.potion end
+  s.flags.extraChoice = up.choice or 0
   if G.asc(s, 3) then s.hero.hp = s.hero.hp - 2; s.hero.maxHp = s.hero.maxHp - 2 end
   s._ev = {}
   for _, id in ipairs(hd.items) do G.addItem(s, id) end
   if G.asc(s, 6) then G.addItem(s, "rusty_chain") end
-  startLevel(s, 1)
+  startLevel(s, opts.floor or 1) -- floor: отладка/скриншоты
   refillHoles(s)
   s._ev = nil
   return s
@@ -533,9 +595,21 @@ local function chestOptions(s, kind)
     local rare = G.rollItem(s, { minRarity = "rare" })
     opts[1] = { t = "bundle", ids = { cursed, rare } }
     opts[2] = { t = "pay_hp", v = 5 }
+  elseif kind == "shrine" then
+    local pool = {}
+    for _, id in ipairs(G.BLESS_ORDER) do pool[#pool + 1] = id end
+    RNG.shuffle(s.rng, pool)
+    for i = 1, 3 do
+      local o = { t = "bless", id = pool[i] }
+      if o.id == "relic" then
+        o.item = G.rollItem(s, { minRarity = "rare" })
+        if not o.item then o.id = pool[4] end
+      end
+      opts[i] = o
+    end
   elseif kind == "boss_reward" then
     local ex = {}
-    for i = 1, 3 do
+    for i = 1, 3 + (s.flags.extraChoice or 0) do
       local id = G.rollItem(s, { exclude = ex })
       if id then ex[id] = true; opts[#opts + 1] = { t = "item", id = id } end
     end
@@ -545,7 +619,7 @@ end
 
 local function openChoice(s, kind, after)
   local options = chestOptions(s, kind)
-  local canSkip = kind ~= "curse_chest"
+  local canSkip = kind ~= "curse_chest" and kind ~= "shrine"
   s.pending = { kind = kind, options = options, canSkip = canSkip, after = after }
   emit(s, { t = "choice", kind = kind })
 end
@@ -559,6 +633,7 @@ local function applyOption(s, o)
   elseif o.t == "item" then G.addItem(s, o.id)
   elseif o.t == "bundle" then for _, id in ipairs(o.ids) do if id then G.addItem(s, id) end end
   elseif o.t == "pay_hp" then G.loseHpSafe(s, o.v, "curse_chest")
+  elseif o.t == "bless" then G.applyBless(s, o.id, o.item)
   end
 end
 
@@ -602,6 +677,9 @@ local function applyCard(s, card, col)
       s.stats.bosses = s.stats.bosses + 1
       if naked then s.stats.nakedBoss = s.stats.nakedBoss + 1 end
       emit(s, { t = "bossdie", id = card.id })
+      local ash = G.ashFor(s)
+      s.ash = (s.ash or 0) + ash
+      emit(s, { t = "ash", n = ash, total = s.ash })
       G.addMaxHp(s, 1 + G.mod(s, "heartBonus"))
       return "boss"
     end
@@ -617,6 +695,8 @@ local function applyCard(s, card, col)
     s.board[1][col] = PATH() -- сам клинок не бьёт по своей клетке
     G.damageVisibleEnemies(s, card.v + G.mod(s, "bladeBonus") + G.mod(s, "bladePerCurse") * G.curseCount(s), "blade")
   elseif k == "item" then G.addItem(s, card.id)
+  elseif k == "shrine" then
+    return "shrine"
   elseif k == "chest" or k == "merchant" or k == "trophy_chest" or k == "curse_chest" then
     if k ~= "merchant" then s.stats.chests = s.stats.chests + 1 end
     return "choice:" .. k
@@ -736,7 +816,7 @@ local function finishTurn(s)
 end
 
 local function nextLevel(s)
-  if s.level.idx >= G.LEVELS then
+  if G.isFinal(s, s.level.idx) then
     s.over, s.won = true, true
     emit(s, { t = "win" })
     return
@@ -791,8 +871,9 @@ local function doMove(s, col)
   s.stats.steps = s.stats.steps + 1
   local res = applyCard(s, card, col)
   h.col = col
-  h.x = (card.kind == "boss") and col or lane
-  if card.kind == "boss" then
+  local wide = card.kind == "boss" or card.kind == "shrine"
+  h.x = wide and col or lane
+  if wide then
     for c = 1, G.COLS do s.board[1][c] = PATH() end
   elseif s.board[1][col] == card then
     s.board[1][col] = PATH()
@@ -800,6 +881,9 @@ local function doMove(s, col)
   if s.over then return end
   if res == "boss" then
     openChoice(s, "boss_reward", "level")
+    return
+  elseif res == "shrine" then
+    openChoice(s, "shrine", "level")
     return
   elseif res and res:sub(1, 7) == "choice:" then
     openChoice(s, res:sub(8), "turn")

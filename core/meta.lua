@@ -111,6 +111,33 @@ function M.questsFor(day)
   return out
 end
 
+---------------------------------------------------------------- пепел: постоянные улучшения
+M.UPGRADES = {
+  { id = "vit", name = "Стойкость", desc = "+1 к макс. HP", costs = { 3, 5, 8, 12, 17 } },
+  { id = "armor", name = "Латы", desc = "+1 броня на старте", costs = { 4, 9, 15 } },
+  { id = "mana", name = "Запас маны", desc = "+1 мана на старте", costs = { 3, 6, 10 } },
+  { id = "gold", name = "Кошель", desc = "+5 золота на старте", costs = { 2, 4, 7 } },
+  { id = "potion", name = "Травник", desc = "Зелья лечат на 1 больше", costs = { 6, 14 } },
+  { id = "choice", name = "Щедрость", desc = "+1 вариант награды за босса", costs = { 18 } },
+}
+M.UPG_BY_ID = {}
+for _, u in ipairs(M.UPGRADES) do M.UPG_BY_ID[u.id] = u end
+
+function M.upgLevel(p, id) return (p.upg and p.upg[id]) or 0 end
+-- цена следующего уровня; nil — максимум
+function M.upgCost(p, id)
+  local u = M.UPG_BY_ID[id]
+  return u.costs[M.upgLevel(p, id) + 1]
+end
+function M.buyUpgrade(p, id)
+  local c = M.upgCost(p, id)
+  if not c or (p.ash or 0) < c then return false end
+  p.ash = p.ash - c
+  p.upg = p.upg or {}
+  p.upg[id] = M.upgLevel(p, id) + 1
+  return true
+end
+
 ---------------------------------------------------------------- профиль
 function M.newProfile()
   return {
@@ -122,6 +149,8 @@ function M.newProfile()
     maxAsc = 0,           -- открыто ступеней Восхождения
     winsByHero = {},
     daily = nil,          -- { day = "...", quests = {...} }
+    ash = 0, upg = {},    -- пепел и купленные улучшения
+    bestEndless = 0,      -- рекорд этажа в бесконечной башне
   }
 end
 
@@ -225,10 +254,14 @@ function M.recordRun(p, s, day, alreadyAch)
   p.runs = p.runs + 1
   p.totals.kills = p.totals.kills + s.stats.kills
   p.totals.bosses = p.totals.bosses + s.stats.bosses
-  if s.level.idx > p.bestLevel then p.bestLevel = s.level.idx end
+  if s.mode == "endless" then
+    if s.level.idx > (p.bestEndless or 0) then p.bestEndless = s.level.idx; rep.newFloor = true end
+  elseif s.level.idx > p.bestLevel then p.bestLevel = s.level.idx end
+  rep.ash = s.ash or 0
+  p.ash = (p.ash or 0) + rep.ash
   local total = 0
   local function part(label, xp) rep.parts[#rep.parts + 1] = { label = label, xp = xp }; total = total + xp end
-  part("Глубина " .. s.level.idx .. ", врагов " .. s.stats.kills .. ", боссов " .. s.stats.bosses, M.runXp(s))
+  part("Этаж " .. s.level.idx .. ", врагов " .. s.stats.kills .. ", боссов " .. s.stats.bosses, M.runXp(s))
   -- достижения (часть могла быть выдана по ходу забега — alreadyAch)
   for _, a in ipairs(alreadyAch or {}) do rep.ach[#rep.ach + 1] = a end
   for _, a in ipairs(M.newAchievements(p, s, won)) do

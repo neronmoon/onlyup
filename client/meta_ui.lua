@@ -165,6 +165,28 @@ function MU.drawMenu()
   lg.printf(nr and ("Ур. " .. nl .. ": " .. (rewardInfo(nr))) or "Путь славы пройден!", 0, by + 22, A.W, "center")
   app.profileRect = { x0, by - 6, lw + 16 + bw, 46 }
 
+  -- режим: Башня / Бесконечная — две вкладки текстом
+  app.mode = app.mode or "tower"
+  local tabs = { { "tower", "Башня" }, { "endless", "Бесконечная" } }
+  app.modeRects = {}
+  local tw2 = 150
+  for i, tb in ipairs(tabs) do
+    local cx = A.W / 2 + (i - 1.5) * (tw2 + 20)
+    local sel = app.mode == tb[1]
+    lg.setFont(A.fonts.ui16b)
+    lg.setColor(sel and { 1, 0.88, 0.6 } or { 0.55, 0.5, 0.58 })
+    lg.printf(tb[2], cx - tw2 / 2, 158, tw2, "center")
+    if sel then
+      lg.setColor(1, 0.8, 0.35, 0.9)
+      lg.rectangle("fill", cx - 30, 184, 60, 3, 1.5, 1.5)
+    end
+    app.modeRects[i] = { cx - tw2 / 2, 148, tw2, 44, mode = tb[1] }
+  end
+  lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
+  local rec = app.mode == "tower" and ("10 этажей, на 3, 6 и 9 — святилища · рекорд: этаж " .. math.max(1, p.bestLevel))
+    or ("Этажи без конца · рекорд: этаж " .. math.max(1, p.bestEndless or 0))
+  lg.printf(rec, 0, 196, A.W, "center")
+
   -- выбор героя: фигурки в ряд, без рамок
   local n = #app.heroes
   local step = 130
@@ -202,21 +224,32 @@ function MU.drawMenu()
     local wins = p.winsByHero[id] or 0
     lg.setFont(A.fonts.ui14); lg.setColor(A.colors.text)
     lg.printf("HP " .. hd.hp .. " · Броня " .. hd.armor .. " · " .. table.concat(items, ", ") .. (wins > 0 and ("  ★" .. wins) or ""), 0, ty + 36, A.W, "center")
-    local pid = hd.powers[app.powerIdx[id]]
-    local pw = G.Heroes.powers[pid]
-    local py = ty + 74
-    lg.setFont(A.fonts.ui16b); lg.setColor(0.85, 0.75, 1)
+    -- умение: кружки-иконки, выбранное подсвечено; ниже название, цена в мане и что делает
+    local sel = app.powerIdx[id]
+    local pw = G.Heroes.powers[hd.powers[sel]]
+    local py = ty + 92
     local nPw = #hd.powers
-    lg.printf((nPw > 1 and "‹  " or "") .. pw.name .. " (" .. pw.cost .. ")" .. (nPw > 1 and "  ›" or ""), 0, py, A.W, "center")
+    for i, pid in ipairs(hd.powers) do
+      local cx = A.W / 2 + (i - (nPw + 1) / 2) * 74
+      local on = i == sel
+      lg.setColor(0.07, 0.055, 0.09, 0.95)
+      lg.circle("fill", cx, py, 26)
+      lg.setLineWidth(on and 2.5 or 1.5)
+      if on then lg.setColor(1, 0.8, 0.35, 0.8 + 0.2 * math.sin(t * 3)) else lg.setColor(0.32, 0.28, 0.38) end
+      lg.circle("line", cx, py, 26)
+      D.powerIcon(pid, cx, py, 15, on and 1 or 0.45)
+      app.menuRects[#app.menuRects + 1] = { x = cx - 34, y = py - 34, w = 68, h = 68, hero = app.heroIdx, powerIdx = i }
+    end
+    lg.setFont(A.fonts.ui16b); lg.setColor(0.95, 0.85, 1)
+    lg.printf(pw.name .. "  ·  " .. pw.cost .. " маны", 0, py + 36, A.W, "center")
     lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
-    lg.printf(pw.desc, 50, py + 26, A.W - 100, "center")
-    app.menuRects[#app.menuRects + 1] = { x = 40, y = py - 6, w = A.W - 80, h = 70, hero = app.heroIdx, power = { 40, py - 6, A.W - 80, 70 } }
+    lg.printf(pw.desc .. " Копи ману, потом нажми кнопку умения в забеге.", 50, py + 60, A.W - 100, "center")
   end
 
   -- Восхождение: строка с ‹ ›
   local y = 590
   app.ascRects = nil
-  if p.maxAsc > 0 then
+  if p.maxAsc > 0 and app.mode == "tower" then
     local a = app.asc or 0
     lg.setFont(A.fonts.ui22b); lg.setColor(1, 0.85, 0.5)
     lg.printf("‹", 40, y - 2, 40, "center")
@@ -249,26 +282,39 @@ function MU.drawMenu()
     lg.setColor(0.95, 0.25, 0.2)
     lg.circle("fill", 30 + lw2 / 2 + tw / 2 + 9, 826, 4)
   end
+  -- улучшения за пепел
+  local ul = "Улучшения  " .. (p.ash or 0)
+  lg.setFont(A.fonts.ui16b)
+  local ulw = A.fonts.ui16b:getWidth(ul)
+  local ux = (A.W - ulw - 22) / 2
+  lg.setColor(1, 0.72, 0.42)
+  lg.print(ul, ux, 862)
+  D.ember(ux + ulw + 14, 873, 8)
+  local canBuy = false
+  for _, u in ipairs(M.UPGRADES) do local c = M.upgCost(p, u.id); if c and c <= (p.ash or 0) then canBuy = true end end
+  if canBuy then lg.setColor(0.95, 0.25, 0.2); lg.circle("fill", ux + ulw + 30, 866, 4) end
+  app.upgRect = { ux - 20, 852, ulw + 60, 40 }
   lg.setFont(A.fonts.ui12)
   lg.setColor(A.colors.dim)
-  lg.printf("Забегов " .. p.runs .. " · Побед " .. p.wins .. " · Рекорд " .. p.bestScore, 0, 900, A.W, "center")
+  lg.printf("Забегов " .. p.runs .. " · Побед " .. p.wins .. " · Рекорд " .. p.bestScore, 0, 910, A.W, "center")
 end
 
 function MU.pressMenu(vx, vy)
   local p = app.profile
   for _, r in ipairs(app.menuRects or {}) do
-    if r.power and inRect(vx, vy, r.power) then
-      local id = app.heroes[r.hero]
-      local n = #G.Heroes.list[id].powers
-      app.powerIdx[id] = app.powerIdx[id] % n + 1
-      app.heroIdx = r.hero
+    if r.powerIdx and vx >= r.x and vx <= r.x + r.w and vy >= r.y and vy <= r.y + r.h then
+      app.powerIdx[app.heroes[r.hero]] = r.powerIdx
       return
     elseif vx >= r.x and vx <= r.x + r.w and vy >= r.y and vy <= r.y + r.h then
       app.heroIdx = r.hero
       return
     end
   end
-  if app.ascRects then
+  for _, r in ipairs(app.modeRects or {}) do
+    if inRect(vx, vy, r) then app.mode = r.mode; return end
+  end
+  if inRect(vx, vy, app.upgRect) then app.scene = "upg"; return end
+  if app.ascRects and app.mode == "tower" then
     if inRect(vx, vy, app.ascRects[1]) then app.asc = math.max(0, (app.asc or 0) - 1); return end
     if inRect(vx, vy, app.ascRects[2]) then app.asc = math.min(p.maxAsc, (app.asc or 0) + 1); return end
   end
@@ -391,6 +437,60 @@ function MU.drawAch()
   app.backRect = cta(A.W / 2 - 100, 884, 200, 50, "Назад", { 0.35, 0.3, 0.5 }, A.fonts.px14)
 end
 
+function MU.drawUpg()
+  local p = app.profile
+  textC("Улучшения", 0, 16, A.W, A.fonts.px20, { 0.98, 0.84, 0.55 })
+  local bal = "Пепел: " .. (p.ash or 0)
+  lg.setFont(A.fonts.ui16b)
+  local bw = A.fonts.ui16b:getWidth(bal)
+  lg.setColor(1, 0.72, 0.42)
+  lg.print(bal, (A.W - bw) / 2 - 10, 62)
+  D.ember((A.W + bw) / 2 + 6, 73, 8)
+  lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
+  lg.printf("Пепел падает с боссов и остаётся после смерти. Улучшения действуют в каждом забеге.", 40, 90, A.W - 80, "center")
+  app.upgRects = {}
+  for i, u in ipairs(M.UPGRADES) do
+    local y = 140 + (i - 1) * 104
+    local lvl, cost = M.upgLevel(p, u.id), M.upgCost(p, u.id)
+    lg.setColor(0.09, 0.075, 0.11, 0.95)
+    lg.rectangle("fill", 24, y, A.W - 48, 92, 12, 12)
+    lg.setFont(A.fonts.ui22b); lg.setColor(1, 0.9, 0.7)
+    lg.print(u.name, 44, y + 10)
+    lg.setFont(A.fonts.ui14); lg.setColor(A.colors.text)
+    lg.print(u.desc, 44, y + 42)
+    for k = 1, #u.costs do
+      if k <= lvl then lg.setColor(1, 0.72, 0.35) else lg.setColor(0.3, 0.26, 0.32) end
+      lg.circle("fill", 50 + (k - 1) * 18, y + 74, 5)
+    end
+    local bx, bwid = A.W - 170, 128
+    if cost then
+      local ok = cost <= (p.ash or 0)
+      lg.setColor(ok and { 0.86, 0.8, 0.68 } or { 0.2, 0.17, 0.22 })
+      lg.rectangle("fill", bx, y + 22, bwid, 48, 10, 10)
+      lg.setFont(A.fonts.ui16b)
+      lg.setColor(ok and { 0.18, 0.12, 0.08 } or { 0.55, 0.5, 0.55 })
+      local ct = tostring(cost)
+      local cw = A.fonts.ui16b:getWidth(ct)
+      lg.print(ct, bx + bwid / 2 - cw / 2 - 8, y + 35)
+      D.ember(bx + bwid / 2 + cw / 2 + 6, y + 46, 8, ok and 1 or 0.5)
+      app.upgRects[#app.upgRects + 1] = { bx, y + 16, bwid, 60, id = u.id }
+    else
+      lg.setFont(A.fonts.ui16b); lg.setColor(0.6, 1, 0.6)
+      lg.printf("максимум", bx, y + 35, bwid, "center")
+    end
+  end
+  app.backRect = cta(A.W / 2 - 100, 884, 200, 50, "Назад", { 0.35, 0.3, 0.5 }, A.fonts.px14)
+end
+
+-- true, если купили (для звука и сохранения)
+function MU.pressUpg(vx, vy)
+  for _, r in ipairs(app.upgRects or {}) do
+    if inRect(vx, vy, r) then return M.buyUpgrade(app.profile, r.id) end
+  end
+  if inRect(vx, vy, app.backRect) then app.scene = "menu" end
+  return false
+end
+
 function MU.pressBack(vx, vy)
   if inRect(vx, vy, app.backRect) then app.scene = "menu" end
 end
@@ -459,7 +559,7 @@ function MU.drawRewards()
   textC(s.won and "Победа" or "Вы пали", 24, 134, A.W - 48, A.fonts.px28, s.won and { 1, 0.85, 0.4 } or { 1, 0.4, 0.35 })
   lg.setFont(A.fonts.ui16b)
   lg.setColor(A.colors.text)
-  lg.printf("Уровень " .. s.level.idx .. "/" .. G.LEVELS .. " · Счёт " .. (s.score or 0) .. ((s.asc or 0) > 0 and (" · Восх. " .. s.asc) or ""), 24, 180, A.W - 48, "center")
+  lg.printf((s.mode == "endless" and ("Этаж " .. s.level.idx) or ("Этаж " .. s.level.idx .. "/" .. G.LEVELS)) .. " · Счёт " .. (s.score or 0) .. ((s.asc or 0) > 0 and (" · Восх. " .. s.asc) or ""), 24, 180, A.W - 48, "center")
   if rep.newBest then
     local k = 0.75 + 0.25 * math.sin(love.timer.getTime() * 6)
     textC("Новый рекорд!", 24, 206, A.W - 48, A.fonts.px10, { 1, 0.85 * k, 0.3 })
@@ -546,6 +646,14 @@ function MU.drawRewards()
       if icon then D.icon(icon, A.W / 2, ry + 80, 56) end
       textC(name, 24, ry + 120, A.W - 48, A.fonts.ui16b, { 0.85, 0.75, 1 })
     end
+  end
+  if (rep.ash or 0) > 0 then
+    local at = "+" .. rep.ash .. " пепла  ·  всего " .. (app.profile.ash or 0)
+    lg.setFont(A.fonts.ui16b)
+    local aw = A.fonts.ui16b:getWidth(at)
+    lg.setColor(1, 0.72, 0.42)
+    lg.print(at, (A.W - aw) / 2 + 10, 686)
+    D.ember((A.W - aw) / 2 - 6, 697, 8)
   end
   if rep.ascUnlocked and rw.done then
     textC("Открыто Восхождение " .. rep.ascUnlocked .. "!", 24, 716, A.W - 48, A.fonts.ui16b, { 1, 0.5, 0.4 })

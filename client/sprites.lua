@@ -21,7 +21,7 @@ S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_
 S.kind = {
   potion = "flask_big_red", mana = "flask_big_blue", toxin = "flask_big_green", gold = "coin",
   heart = "ui_heart_full", blade = "weapon_knight_sword", shield = "px_shield", chest = "chest_full_open",
-  trophy_chest = "chest_full_open", curse_chest = "chest_mimic_open", merchant = "dwarf_m",
+  trophy_chest = "chest_full_open", curse_chest = "chest_mimic_open", merchant = "dwarf_m", shrine = "angel",
 }
 S.item = {
   apple = "px_apple", rivets = "px_shield", soft_boots = "px_boots", candle = "px_candle",

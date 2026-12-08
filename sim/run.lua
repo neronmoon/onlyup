@@ -13,7 +13,9 @@ local wins, levelSum, turns, scores = 0, 0, 0, 0
 local diedAt = {}
 local deathCause = {}
 for seed = 1, runs do
-  local s = G.new({ seed = seed * 7919, hero = hero, power = power })
+  -- CG_UPG=max — все улучшения за пепел куплены; CG_MODE=endless
+  local upg = os.getenv("CG_UPG") == "max" and { vit = 5, armor = 3, mana = 3, gold = 3, potion = 2, choice = 1 } or nil
+  local s = G.new({ seed = seed * 7919, hero = hero, power = power, upg = upg, mode = os.getenv("CG_MODE") })
   local guard = 0
   local lastHurt
   while not s.over and guard < 2000 do

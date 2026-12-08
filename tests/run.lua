@@ -279,5 +279,58 @@ test("run save/load roundtrip keeps playing", function()
   eq(s2.hero.hp, s.hero.hp); eq(s2.turn, s.turn)
 end)
 
+test("tower: floors 3,6,9 are shrines, 10 is final boss", function()
+  local s = G.new({ seed = 1 })
+  assert(G.isShrine(s, 3) and G.isShrine(s, 6) and G.isShrine(s, 9))
+  assert(not G.isShrine(s, 10) and G.isFinal(s, 10) and not G.isShrine(s, 4))
+  local e = G.new({ seed = 1, mode = "endless" })
+  assert(G.isShrine(e, 12) and not G.isFinal(e, 10))
+end)
+
+test("shrine row -> 3 blessings, no skip, applies", function()
+  local s = G.new({ seed = 2 }); blank(s)
+  local sh = { kind = "shrine" }
+  s.board[1] = { sh, sh, sh }
+  G.act(s, { type = "move", col = 2 })
+  assert(s.pending and s.pending.kind == "shrine" and #s.pending.options == 3 and not s.pending.canSkip)
+  local idx = s.level.idx
+  local mhp = s.hero.maxHp
+  local o = s.pending.options[1]
+  G.act(s, { type = "choose", idx = 1 })
+  eq(s.level.idx, idx + 1)
+  if o.id == "vigor" then eq(s.hero.maxHp, mhp + 3) end
+end)
+
+test("boss gives ash; extra choice upgrade; start upgrades", function()
+  local s = G.new({ seed = 1, upg = { vit = 2, armor = 1, gold = 1, choice = 1 } })
+  local base = G.new({ seed = 1 })
+  eq(s.hero.maxHp, base.hero.maxHp + 2); eq(s.hero.armor, base.hero.armor + 1); eq(s.hero.gold, 5)
+  blank(s); s.hero.hp = 40
+  local boss = { kind = "boss", id = "x", v = 3, name = "X" }
+  s.board[1] = { boss, boss, boss }
+  G.act(s, { type = "move", col = 2 })
+  assert(s.ash > 0, "ash")
+  eq(#s.pending.options, 4)
+end)
+
+test("endless never wins; ash goes to profile; buying upgrades", function()
+  local s = G.new({ seed = 3, mode = "endless" })
+  for i = 1, 12 do
+    blank(s); s.hero.hp = 999
+    if s.level.shrine then local sh = { kind = "shrine" }; s.board[1] = { sh, sh, sh }
+    else local b = { kind = "boss", id = "x", v = 1, name = "X" }; s.board[1] = { b, b, b } end
+    G.act(s, { type = "move", col = 2 })
+    G.act(s, { type = "choose", idx = s.pending.canSkip and 0 or 1 })
+  end
+  eq(s.over, false); eq(s.level.idx, 13)
+  local p = M.newProfile()
+  s.over = true
+  local rep = M.recordRun(p, s, nil)
+  eq(p.ash, s.ash); eq(p.bestEndless, 13); assert(rep.ash > 0)
+  p.ash = 10
+  assert(M.buyUpgrade(p, "vit")); eq(M.upgLevel(p, "vit"), 1); eq(p.ash, 7)
+  assert(not M.buyUpgrade(p, "choice"))
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

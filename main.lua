@@ -9,6 +9,7 @@ local M = require("core.meta")
 local PF = require("client.profile")
 local MU = require("client.meta_ui")
 local SND = require("client.sfx")
+local PL = require("client.platform")
 
 local lg = love.graphics
 local app = {
@@ -29,6 +30,8 @@ local function parseArgs(args)
     elseif a == "--every" then o.every = tonumber(args[i + 1]); i = i + 1
     elseif a == "--seed" then o.seed = tonumber(args[i + 1]); i = i + 1
     elseif a == "--hero" then o.hero = args[i + 1]; i = i + 1
+    elseif a == "--mode" then o.mode = args[i + 1]; i = i + 1
+    elseif a == "--floor" then o.floor = tonumber(args[i + 1]); i = i + 1
     elseif a == "--scene" then o.scene = args[i + 1]; i = i + 1
     elseif a == "--perf" then o.perf = true
     elseif a == "--fast" then o.fast = true
@@ -147,7 +150,9 @@ local function startRun()
   local hd = G.Heroes.list[heroId]
   local power = hd.powers[app.powerIdx[heroId] or 1]
   local seed = app.opts.seed or os.time()
-  app.state = G.new({ seed = seed, hero = heroId, power = power, asc = app.asc,
+  local mode = app.opts.mode or app.mode or "tower"
+  app.state = G.new({ seed = seed, hero = heroId, power = power, asc = mode == "tower" and app.asc or 0,
+    mode = mode, upg = (not PF.readonly) and app.profile.upg or nil, floor = app.opts.floor,
     locked = (not app.allOpen) and M.lockedItems(app.profile) or nil })
   app.liveAch = {}
   MU.rw = nil
@@ -309,7 +314,7 @@ function love.update(dt)
   end
   if app.opts.pathshot then
     app.ps_t = (app.ps_t or 0) + dt
-    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.6, "quit" } }
+    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.2, "quit" } }
     for i, e in ipairs(seq) do
       if app.ps_t > e[1] and not app["ps" .. i] then
         app["ps" .. i] = true
@@ -476,6 +481,8 @@ function love.draw()
     MU.drawMenu()
   elseif app.scene == "path" then
     MU.drawPath()
+  elseif app.scene == "upg" then
+    MU.drawUpg()
   elseif app.scene == "ach" then
     MU.drawAch()
   else
@@ -521,7 +528,7 @@ function love.mousepressed(x, y, button, istouch)
   local vx, vy = toVirtual(x, y)
   app.mx, app.my = vx, vy
   app.dirty = true
-  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" then SND.play("click", 0.7) end
+  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" or app.scene == "upg" then SND.play("click", 0.7) end
   if app.scene == "menu" then
     if MU.inRect(vx, vy, app.soundRect) then
       app.profile.settings.muted = SND.toggle()
@@ -530,6 +537,10 @@ function love.mousepressed(x, y, button, istouch)
     end
     local r = MU.pressMenu(vx, vy)
     if r == "start" then startRun() elseif r == "continue" then continueRun() end
+    return
+  end
+  if app.scene == "upg" then
+    if MU.pressUpg(vx, vy) then PF.save(app.profile); SND.play("levelup", 0.7); PL.haptic("success") end
     return
   end
   if app.scene == "path" or app.scene == "ach" then MU.pressBack(vx, vy); return end
@@ -595,7 +606,7 @@ function love.keypressed(k)
     if app.scene == "run" then
       if app.state.over then MU.rw = nil end
       app.scene = "menu"
-    elseif app.scene == "path" or app.scene == "ach" then app.scene = "menu"
+    elseif app.scene == "path" or app.scene == "ach" or app.scene == "upg" then app.scene = "menu"
     elseif love.system.getOS() ~= "Web" then love.event.quit() end
     app.dirty = true
   end
