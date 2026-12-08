@@ -44,6 +44,18 @@ test("no duplicate cards in a row", function()
   end
 end)
 
+test("boss takes effect damage but survives at 1", function()
+  local s = G.new({ seed = 1 }); blank(s)
+  local boss = { kind = "boss", id = "rat_king", v = 10, name = "B" }
+  s.board[2] = { boss, boss, boss }
+  G.damageAdjacent(s, 2, 2, "test")
+  eq(boss.v, 8, "adjacent hits boss once")
+  G.damageVisibleEnemies(s, 3, "test")
+  eq(boss.v, 5, "visible damage hits boss once")
+  G.damageVisibleEnemies(s, 99, "test")
+  eq(boss.v, 1, "boss not killed by effects")
+end)
+
 test("rng deterministic", function()
   local a, b = RNG.new(42), RNG.new(42)
   for i = 1, 100 do eq(RNG.int(a, 1, 1000), RNG.int(b, 1, 1000)) end

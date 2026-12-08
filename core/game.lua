@@ -225,6 +225,14 @@ end
 
 function G.hitEnemy(s, r, c, amount, src)
   local card = s.board[r][c]
+  if isBoss(card) and amount > 0 then
+    -- босс получает урон от умений и предметов, но добить его можно только встречей
+    local n = math.min(amount, card.v - 1)
+    if n <= 0 then return end
+    card.v = card.v - n
+    emit(s, { t = "ehit", row = r, col = 2, n = n, src = src })
+    return
+  end
   if not isEnemy(card) or amount <= 0 then return end
   card.v = card.v - amount
   emit(s, { t = "ehit", row = r, col = c, n = amount, src = src })
@@ -239,15 +247,24 @@ function G.damageVisibleEnemies(s, amount, src)
   local targets = {}
   G.forVisibleEnemies(s, function(card, r, c) targets[#targets + 1] = { r, c } end)
   for i = 1, #targets do G.hitEnemy(s, targets[i][1], targets[i][2], amount, src) end
+  -- босс занимает весь ряд: бьём его один раз
+  for r = 1, G.visibleRows(s) do
+    if isBoss(s.board[r][1]) then G.hitEnemy(s, r, 1, amount, src); break end
+  end
 end
 
 -- соседи вокруг клетки (ряд 1, col): в рядах 1 и 2 всё, что не дальше одной колонки
 function G.damageAdjacent(s, col, amount, src)
   local hx = laneOf(s, 1, col)
+  local seen = {}
   for r = 1, 2 do
     for c = 1, G.COLS do
       local d = math.abs(laneOf(s, r, c) - hx)
-      if d <= 1 and not (r == 1 and c == col) then G.hitEnemy(s, r, c, amount, src) end
+      local card = s.board[r][c]
+      if d <= 1 and not (r == 1 and c == col) and not seen[card] then
+        seen[card] = true
+        G.hitEnemy(s, r, c, amount, src)
+      end
     end
   end
 end

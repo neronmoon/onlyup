@@ -1266,6 +1266,7 @@ function V.infoSpec(info)
     sp.title, sp.titleCol, sp.type = card.name, RARITY_COL.legendary, "Босс"
     line("При встрече: −" .. card.v .. " брони и здоровья", CR_)
     line("Обойти нельзя", CR_)
+    line("Умения и предметы ранят, но добить можно только встречей", CS_)
     for _, b in ipairs(G.Enemies.bosses) do if b.id == card.id and b.desc then line(b.desc, CS_) end end
   elseif k == "shrine" then
     sp.title, sp.titleCol, sp.type = "Портал", { 0.75, 0.6, 1 }, "Выход с этажа"
