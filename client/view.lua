@@ -7,6 +7,7 @@ local D = require("client.draw")
 
 local V = {}
 local SND = require("client.sfx")
+local PL = require("client.platform")
 local lg = love.graphics
 
 V.BASEY, V.RS = 765, 200
@@ -129,6 +130,7 @@ local H = {}
 local hurtNow -- объявлена ниже (после hurtFx)
 
 function H.move(e)
+  PL.haptic("select")
   local tx, ty = V.laneX(e.x or e.col), V.rowY(1)
   local hero = V.hero
   SND.play("step", 0.6)
@@ -154,6 +156,7 @@ function H.move(e)
 end
 
 function H.attack(e)
+  PL.haptic("medium")
   local sp = spriteAt(1, e.col)
   local hero = V.hero
   T.to(hero, 0.07, { y = V.rowY(1) + 30 }, "inQuad")
@@ -172,6 +175,7 @@ end
 
 -- визуал потери HP без паузы (вызывается и в момент удара)
 local function hurtFx(e)
+  PL.haptic((e.src == "poison" or e.kind == "poison") and "light" or "heavy")
   local d = V.disp
   d.armor = math.max(0, d.armor - (e.armor or 0))
   -- «хвост» полосы HP: светлый кусок держится и тает
@@ -263,6 +267,7 @@ function H.gold(e)
 end
 
 function H.status(e)
+  PL.haptic("warning")
   if e.status == "poison" then SND.play("poison", 0.7) elseif e.status == "stealth" then SND.play("whoosh", 0.6, 1.6) else SND.play("deny", 0.7) end
   V.disp.st[e.status] = e.total
   local c = statusColors[e.status] or { 1, 1, 1 }
@@ -272,6 +277,7 @@ function H.status(e)
 end
 
 function H.item(e)
+  PL.haptic("light")
   SND.play("pickup", 0.9)
   local def = G.Items.list[e.item]
   FX.float(def.name, A.W / 2, 600, D.itemColor(e.item), "ui22b", true)
@@ -300,6 +306,7 @@ function H.ehit(e)
 end
 
 function H.edie(e)
+  PL.haptic("light")
   SND.play("shatter", 0.7)
   local sp = spriteAt(e.row, e.col)
   if sp then killSprite(sp, "shatter") end
@@ -403,6 +410,7 @@ function H.spawn(e)
 end
 
 function H.level(e)
+  PL.haptic("success")
   SND.play("whoosh", 0.8, 0.8)
   SND.music(V.s.level.biome)
   for card, sp in pairs(V.sprites) do killSprite(sp, "fall") end
@@ -437,6 +445,7 @@ function H.level(e)
 end
 
 function H.bossdie(e)
+  PL.haptic("success")
   SND.play("bossdie", 1, 1, 0)
   local sp = spriteAt(1, 2)
   if sp then
@@ -494,6 +503,7 @@ function H.shuffle(e)
 end
 
 function H.revive(e)
+  PL.haptic("success")
   SND.play("chime", 1, 1, 0)
   V.disp.hp = e.hp
   FX.doFlash({ 1, 1, 1 }, 1)
@@ -503,6 +513,7 @@ function H.revive(e)
 end
 
 function H.death(e)
+  PL.haptic("error")
   SND.play("death", 1, 1, 0)
   FX.doShake(20)
   FX.hurtVignette(1)
@@ -511,6 +522,7 @@ function H.death(e)
 end
 
 function H.win(e)
+  PL.haptic("success")
   SND.play("win", 1, 1, 0)
   FX.doFlash({ 1, 0.9, 0.5 }, 1)
   FX.burst("gold", A.W / 2, 400, 120, 200)
@@ -846,19 +858,7 @@ function V.drawHud()
   D.icon("skull", tx, my, 18)
   lg.setColor(0.93, 0.9, 0.84)
   lg.print(tostring(d.trophies), tx + 14, my - 13)
-  -- нижняя строка 2: предметы, за ними статусы
-  local nInv = #V.invRects()
-  local sx = INV_X + nInv * (INV_S + INV_G) + (nInv > 0 and 6 or 0)
-  lg.setFont(A.fonts.ui14)
-  for _, k in ipairs({ "poison", "stealth", "blind", "powerless", "guard" }) do
-    local v = d.st[k] or 0
-    if v > 0 then
-      local txt = statusNames[k] .. " " .. v
-      lg.setColor(statusColors[k])
-      lg.print(txt, sx, INV_Y + 3)
-      sx = sx + A.fonts.ui14:getWidth(txt) + 14
-    end
-  end
+  -- статусы героя рисуются на его карте (D.hero)
   -- умение: медальон, кольцо заполняется маной
   local b = V.powerBtn
   local p = G.Heroes.powers[s.hero.power]
@@ -933,7 +933,48 @@ function V.drawBoard()
   if V.dying then for _, sp in ipairs(V.dying) do D.card(sp.card, sp) end end
   V.hero.run = V.dragging
   V.hero.hp, V.hero.maxHp, V.hero.armor = V.disp.hp, V.disp.maxHp, V.disp.armor
+  V.hero.st = V.disp.st
   D.hero(V.hero, G.Heroes.list[s.heroId].name, s.heroId)
+end
+
+-- подсказка первого хода: призрак карты героя едет на карту ряда впереди
+function V.drawTutorial()
+  local s = V.s
+  if not V.tutorial or V.busy() or V.dragging or s.pending or s.over then return end
+  local target
+  for _, c in ipairs({ 2, 1, 3 }) do if G.canMove(s, c) then target = c; break end end
+  if not target then return end
+  local tt = love.timer.getTime() % 2.4
+  local p = math.min(1, math.max(0, (tt - 0.4) / 1.1))
+  p = p * p * (3 - 2 * p)
+  local a = tt < 0.4 and tt / 0.4 or (tt > 2.0 and math.max(0, (2.4 - tt) / 0.4) or 1)
+  local x0, y0 = V.heroX(), V.rowY(0)
+  local x1, y1 = V.laneX(G.laneOf(s, 1, target)), V.rowY(1)
+  local x, y = x0 + (x1 - x0) * p, y0 + (y1 - y0) * p
+  lg.setColor(1, 0.86, 0.45, 0.16 * a)
+  lg.rectangle("fill", x - CW / 2, y - CH / 2, CW, CH, 9, 9, 6)
+  lg.setLineWidth(2.5)
+  lg.setColor(1, 0.86, 0.45, 0.9 * a)
+  lg.rectangle("line", x - CW / 2, y - CH / 2, CW, CH, 9, 9, 6)
+  -- палец
+  lg.setColor(1, 1, 1, 0.92 * a)
+  lg.circle("fill", x + 14, y + 26, 14)
+  lg.setColor(0.2, 0.15, 0.1, 0.5 * a)
+  lg.setLineWidth(2)
+  lg.circle("line", x + 14, y + 26, 14)
+  -- подпись на плашке между рядом и героем
+  local txt = "Перетащи героя на карту впереди"
+  local f = A.fonts.ui16b
+  lg.setFont(f)
+  local tw = f:getWidth(txt) + 36
+  local py = (V.rowY(1) + CH / 2 + V.rowY(0) - CH / 2) / 2
+  lg.setColor(0.07, 0.055, 0.09, 0.92)
+  lg.rectangle("fill", A.W / 2 - tw / 2, py - 19, tw, 38, 19, 19, 8)
+  lg.setColor(1, 0.86, 0.45, 0.8)
+  lg.setLineWidth(1.5)
+  lg.rectangle("line", A.W / 2 - tw / 2, py - 19, tw, 38, 19, 19, 8)
+  lg.setColor(0.98, 0.93, 0.82)
+  lg.print(txt, A.W / 2 - f:getWidth(txt) / 2, py - f:getHeight() / 2)
 end
 
 function V.drawModal()

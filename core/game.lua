@@ -630,19 +630,16 @@ local function attackCovers(s, card, r, c, hx)
   if zone == "passive" then return false end
   if G.mod(s, "globalFan") > 0 and zone == "front" then zone = "fan" end
   local d = math.abs(laneOf(s, r, c) - hx)
-  if r == 1 then
-    if zone == "fan" then return d <= 1 end
-    return d <= 0.5
-  elseif r == 2 then
-    return zone == "lunge" and d <= 0.5
-  end
-  return false
+  -- бьют только из ряда прямо перед героем (через карту/пропуск не достают)
+  if r ~= 1 then return false end
+  if zone == "fan" then return d <= 1 end
+  return d <= 0.5
 end
 
 local function enemyPhase(s)
   local h = s.hero
   if h.st.guard > 0 then G.addArmor(s, 1, "guard") end
-  for r = 1, 2 do
+  for r = 1, 1 do
     for c = 1, G.COLS do
       if s.over then return end
       local card = s.board[r][c]

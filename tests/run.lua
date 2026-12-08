@@ -59,12 +59,13 @@ test("front enemy does not hit diagonal, fan does", function()
   eq(s.board[1][1].kind, "enemy")
 end)
 
-test("lunge hits from two rows", function()
+test("enemies two rows ahead never attack (no hits through cards or gaps)", function()
   local s = G.new({ seed = 1 }); blank(s)
   s.hero.hp, s.hero.armor = 10, 0
-  s.board[3][2] = { kind = "enemy", id = "spearman", v = 4, zone = "lunge" }
-  G.act(s, { type = "move", col = 2 })
-  eq(s.hero.hp, 6)
+  s.board[2][2] = { kind = "merchant" }
+  s.board[3][2] = { kind = "enemy", id = "spearman", v = 4, zone = "fan" }
+  G.act(s, { type = "move", col = 1 })
+  eq(s.hero.hp, 10)
 end)
 
 test("stealth blocks attack", function()

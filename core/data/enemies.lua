@@ -1,4 +1,4 @@
--- zone: front (прямо), fan (прямо + диагонали), lunge (прямо, достаёт через ряд), passive (не бьёт)
+-- zone: front (прямо), fan (прямо + диагонали), passive (не бьёт)
 -- status: накладывается на v ходов при атаке/убийстве
 local E = {}
 
@@ -10,12 +10,12 @@ E.list = {
   goblin   = { name = "Гоблин-налётчик", zone = "front" },
   spider   = { name = "Слизняк",      zone = "front", status = "poison" },
   cultist  = { name = "Культист",       zone = "fan", status = "powerless" },
-  spearman = { name = "Орк-копейщик",       zone = "lunge" },
+  spearman = { name = "Орк-копейщик",       zone = "fan" },
   totem    = { name = "Шаман ярости",   zone = "passive", bonus = -1 },
   golem    = { name = "Орк-громила",          zone = "front", bonus = 2 },
   imp      = { name = "Чёрт",   zone = "fan" },
   witch    = { name = "Трясинник", zone = "fan", status = "poison", bonus = 1 },
-  wraith   = { name = "Призрак",        zone = "lunge", status = "blind", bonus = 1 },
+  wraith   = { name = "Призрак",        zone = "fan", status = "blind", bonus = 1 },
 }
 
 E.bosses = {

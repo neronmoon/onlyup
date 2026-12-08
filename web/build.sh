@@ -10,5 +10,8 @@ zip -9 -qr web/game.love main.lua conf.lua core client assets/0x72 assets/fonts 
 node web/node_modules/love.js/index.js -c -t "Glubiny" -m $MEM web/game.love "$OUT"
 rm -rf "$OUT/theme"
 sed "s/__MEM__/$MEM/" web/index.html > "$OUT/index.html"
+# открыть FS для JS (синхронизация сохранений из index.html)
+perl -0pi -e 's/window\.addEventListener\("beforeunload",function\(event\)\{FS\.syncfs\(false/Module.__FS=FS;window.addEventListener("beforeunload",function(event){FS.syncfs(false/' "$OUT/love.js"
+grep -q "Module.__FS=FS" "$OUT/love.js" || { echo "FS patch failed"; exit 1; }
 touch "$OUT/.nojekyll"
 echo "built $OUT"; du -sh "$OUT"

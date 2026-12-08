@@ -35,9 +35,44 @@
   canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); location.reload(); }, false);
   window.addEventListener('keydown', function (e) { if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) e.preventDefault(); }, false);
   document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  // сохранения: love.js пишет в IndexedDB только на beforeunload, которого в Telegram нет
+  var syncing = false, syncAgain = false;
+  function syncSave() {
+    var FS = Module.__FS;
+    if (!FS) return;
+    if (syncing) { syncAgain = true; return; }
+    syncing = true;
+    FS.syncfs(false, function (err) {
+      if (err) console.error(err);
+      syncing = false;
+      if (syncAgain) { syncAgain = false; syncSave(); }
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) syncSave(); });
+  window.addEventListener('pagehide', syncSave);
+  if (tg && tg.onEvent) { try { tg.onEvent('viewportChanged', syncSave); } catch (e) {} }
+  // вибрация
+  var VIB = { light: 10, select: 6, medium: 20, heavy: 35, success: [20, 50, 25], warning: 30, error: [40, 40, 60] };
+  function haptic(k) {
+    try {
+      var h = tg && tg.HapticFeedback;
+      if (h && tg.isVersionAtLeast && tg.isVersionAtLeast('6.1')) {
+        if (k === 'select') h.selectionChanged();
+        else if (k === 'success' || k === 'warning' || k === 'error') h.notificationOccurred(k);
+        else h.impactOccurred(k);
+      } else if (navigator.vibrate) navigator.vibrate(VIB[k] || 15);
+    } catch (e) {}
+  }
+  function bridge(text) {
+    if (text.indexOf('@@') !== 0) { console.log(text); return; }
+    var cmd = text.slice(2);
+    if (cmd === 'sync') syncSave();
+    else if (cmd.indexOf('haptic:') === 0) haptic(cmd.slice(7));
+  }
   var Module = {
     arguments: ['./game.love'],
     INITIAL_MEMORY: __MEM__,
+    print: bridge,
     printErr: console.error.bind(console),
     canvas: canvas,
     setStatus: function (text) {

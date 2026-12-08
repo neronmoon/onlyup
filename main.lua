@@ -142,6 +142,7 @@ end
 
 local function startRun()
   recordAbandoned()
+  V.tutorial = not app.profile.tut and not PF.readonly
   local heroId = app.opts.hero or app.heroes[app.heroIdx]
   local hd = G.Heroes.list[heroId]
   local power = hd.powers[app.powerIdx[heroId] or 1]
@@ -162,6 +163,7 @@ local function continueRun()
   local s, extra = PF.loadRun()
   if not s then app.hasRun = false; return end
   app.state = s
+  V.tutorial = not app.profile.tut and not PF.readonly
   app.liveAch = extra.liveAch or {}
   MU.rw = nil
   V.start(s)
@@ -272,7 +274,7 @@ function love.run()
     -- кадр анимации спрайтов сменился (8 к/с) — перерисовать
     local af = math.floor(love.timer.getTime() * 8)
     if af ~= app.af then app.af = af; app.dirty = true end
-    local need = app.dirty or (app.scene == "run" and V.animating()) or MU.animating() or app.opts.bot or app.opts.shots or app.perf
+    local need = app.dirty or (app.scene == "run" and (V.animating() or V.tutorial)) or MU.animating() or app.opts.bot or app.opts.shots or app.perf
     if need and lg.isActive() then
       lg.origin()
       lg.clear(0, 0, 0)
@@ -484,6 +486,7 @@ function love.draw()
     FX.drawFloaters()
     lg.pop()
     V.drawHud()
+    V.drawTutorial()
     V.drawTooltips(app.mx, app.my)
     V.drawBanner()
     V.drawModal()
@@ -568,6 +571,11 @@ local function endDrag(vx, vy)
   T.to(V.hero, 0.1, { sx = 1, sy = 1, rot = 0 }, "outQuad")
   if col and not app.state.pending and not app.state.over then
     act({ type = "move", col = col })
+    if V.tutorial then
+      V.tutorial = false
+      app.profile.tut = true
+      PF.save(app.profile)
+    end
   else
     -- мимо: пружиной назад
     T.to(V.hero, 0.35, { x = V.heroX(), y = V.rowY(0) }, "outElastic")

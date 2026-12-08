@@ -404,6 +404,35 @@ local function zoneMarks(card, w, h, a)
   elseif card.zone == "passive" then lg.rectangle("fill", cx - 3, y - 3, 6, 6) end
 end
 
+
+-- статусы: цвет и маленькая векторная иконка (капля яда, перечёркнутый глаз, луна, молния, щит)
+local ST_COL = { poison = { 0.32, 0.62, 0.2 }, blind = { 0.45, 0.33, 0.72 }, stealth = { 0.35, 0.45, 0.65 }, powerless = { 0.85, 0.45, 0.12 }, guard = { 0.45, 0.5, 0.58 } }
+D.ST_COL = ST_COL
+local function statusIcon(k, x, y, r, a, col)
+  col = col or { 1, 1, 1 }
+  lg.setColor(col[1], col[2], col[3], a)
+  if k == "poison" then
+    lg.circle("fill", x, y + r * 0.3, r * 0.62)
+    lg.polygon("fill", x - r * 0.55, y + r * 0.1, x, y - r, x + r * 0.55, y + r * 0.1)
+  elseif k == "blind" then
+    lg.setLineWidth(math.max(1, r * 0.22))
+    lg.ellipse("line", x, y, r * 0.95, r * 0.55)
+    lg.circle("fill", x, y, r * 0.28)
+    lg.line(x - r * 0.9, y + r * 0.8, x + r * 0.9, y - r * 0.8)
+  elseif k == "stealth" then
+    lg.circle("fill", x, y, r * 0.8)
+    local bg = ST_COL.stealth
+    lg.setColor(bg[1], bg[2], bg[3], a)
+    lg.circle("fill", x + r * 0.4, y - r * 0.25, r * 0.7)
+  elseif k == "powerless" then
+    lg.polygon("fill", x + r * 0.2, y - r, x - r * 0.6, y + r * 0.15, x - r * 0.05, y + r * 0.15, x - r * 0.25, y + r, x + r * 0.6, y - r * 0.15, x + r * 0.05, y - r * 0.15)
+  elseif k == "guard" then
+    lg.polygon("fill", x - r * 0.75, y - r * 0.75, x + r * 0.75, y - r * 0.75, x + r * 0.7, y + r * 0.1, x, y + r, x - r * 0.7, y + r * 0.1)
+  end
+end
+D.statusIcon = statusIcon
+local ST_ORDER = { "poison", "blind", "powerless", "stealth", "guard" }
+
 local function valueText(card, shownV)
   local k = card.kind
   if k == "enemy" or k == "boss" or k == "potion" or k == "mana" or k == "shield" or k == "gold" or k == "toxin" or k == "blade" or k == "heart" then
@@ -546,9 +575,11 @@ function D.card(card, o)
   end
   corners(w, h, col, a, vt ~= nil, hasStatus)
   if hasStatus then
-    local sc = ({ poison = { 0.3, 0.65, 0.2 }, blind = { 0.45, 0.35, 0.75 }, powerless = { 0.85, 0.42, 0.12 } })[card.status]
+    -- кружок с иконкой: «при ударе накладывает»
+    local sc = ST_COL[card.status] or { 0.5, 0.5, 0.5 }
     lg.setColor(sc[1], sc[2], sc[3], a)
-    lg.circle("fill", w / 2 - 15, fy + TOP / 2 + 2, 4.5)
+    lg.circle("fill", w / 2 - 17, fy + TOP / 2 + 2, 10)
+    statusIcon(card.status, w / 2 - 17, fy + TOP / 2 + 2, 6, a)
   end
   local label = labelFor(card)
   if label then cardLabel(label, w, h, a) end
@@ -607,6 +638,37 @@ function D.hero(o, heroName, heroId)
     suit("shield", w / 2 - 16, fy + TOP / 2 + 2, 1, 14)
   else
     pip(w / 2 - 15, fy + TOP / 2 + 2, pc, 1)
+  end
+  -- статусы прямо на карте: оттенок + значки с числом у левого края
+  local st = o.st or {}
+  if (st.poison or 0) > 0 then
+    lg.setColor(0.35, 0.75, 0.15, 0.16)
+    roundRect("fill", fx + 2, fy + 2, w - 4, h - 4, 8)
+    for i = 1, 4 do -- пузырьки яда
+      local p = (t * 0.45 + i * 0.27) % 1
+      lg.setColor(0.4, 0.8, 0.25, 0.55 * (1 - p))
+      lg.circle("fill", fx + 30 + i * 19 + math.sin(t * 2 + i) * 4, h / 2 - BOT - 6 - p * 70, 2.5 + i % 2)
+    end
+  end
+  if (st.blind or 0) > 0 then
+    lg.setColor(0.18, 0.1, 0.32, 0.28)
+    roundRect("fill", fx + 2, fy + 2, w - 4, h - 4, 8)
+  end
+  local cy = fy + TOP + 14
+  for _, k in ipairs(ST_ORDER) do
+    local v = st[k] or 0
+    if v > 0 then
+      local sc = ST_COL[k]
+      lg.setFont(A.fonts.num14)
+      local s = tostring(v)
+      local pw = 26 + A.fonts.num14:getWidth(s)
+      lg.setColor(sc[1], sc[2], sc[3], 0.95)
+      roundRect("fill", fx + 7, cy - 11, pw, 22, 11)
+      statusIcon(k, fx + 18, cy, 6.5, 1)
+      lg.setColor(1, 1, 1)
+      lg.print(s, fx + 28, cy - A.fonts.num14:getHeight() / 2)
+      cy = cy + 26
+    end
   end
   pip(fx + 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
   pip(w / 2 - 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)

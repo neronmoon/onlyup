@@ -1,6 +1,7 @@
 -- Профиль и сохранение забега на диске (love.filesystem, каталог сохранений LÖVE).
 local Ser = require("core.serialize")
 local M = require("core.meta")
+local PL = require("client.platform")
 
 local P = {}
 local PROFILE, RUN = "profile.lua", "run.lua"
@@ -46,6 +47,7 @@ end
 function P.save(p)
   if P.readonly then return end
   love.filesystem.write(PROFILE, dumpTable(p))
+  PL.sync()
 end
 
 function P.saveRun(s, extra)
@@ -53,6 +55,7 @@ function P.saveRun(s, extra)
   local ok, str = pcall(Ser.dump, s)
   if ok then love.filesystem.write(RUN, str) else print("run save failed: " .. tostring(str)) end
   if extra then love.filesystem.write("run_meta.lua", dumpTable(extra)) end
+  PL.sync()
 end
 
 function P.hasRun() return love.filesystem.getInfo(RUN) ~= nil end
@@ -72,6 +75,7 @@ end
 function P.clearRun()
   love.filesystem.remove(RUN)
   love.filesystem.remove("run_meta.lua")
+  PL.sync()
 end
 
 return P
