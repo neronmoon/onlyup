@@ -172,8 +172,12 @@ I.list = {
     mods = { bladePerPoison = 1 } },
   heavy_plate = { name = "Тяжёлые латы", rarity = "epic", set = "guard", icon = "it_11_8", desc = "+3 к броне от щитов\nУмение дороже на 1",
     mods = { shieldBonus = 3, powerCost = 1 } },
-  assassin_mark = { name = "Метка убийцы", rarity = "epic", icon = "it_7_11", desc = "Скрытность на 1 ход после каждой победы над монстром",
-    hooks = { onKill = function(s, ctx, n, G) G.addStatus(s, "stealth", n) end } },
+  assassin_mark = { name = "Метка убийцы", rarity = "epic", icon = "it_7_11", desc = "Каждая победа над монстром даёт Скрытность на следующий ход",
+    -- скрытность включается в конце хода, чтобы действовать весь следующий ход и быть видной на карте героя
+    hooks = { onKill = function(s, ctx, n, G) s.markPending = (s.markPending or 0) + n end,
+      onTurnEnd = function(s, ctx, n, G)
+        if (s.markPending or 0) > 0 then G.addStatus(s, "stealth", s.markPending); s.markPending = 0 end
+      end } },
   ancient_tome = { name = "Древний фолиант", rarity = "epic", set = "arcane", icon = "it_12_9", desc = "+2 маны в начале этажа",
     hooks = { onLevelStart = function(s, ctx, n, G) G.addMana(s, 2 * n, "ancient_tome") end } },
   iron_will = { name = "Железная воля", rarity = "rare", unique = true, icon = "it_9_4", desc = "Невосприимчивость к Бессилию",
