@@ -424,16 +424,33 @@ D.ZONE_ICON = ZONE_ICON
 -- направление удара: мягкое красное свечение у нижнего края карты — внизу слева, по центру
 -- или справа, туда, куда монстр бьёт проходящего мимо. Без значков: догадаться можно по свету.
 local glowCache = {}
-local function glowMesh(rx, ry, a0, a1)
-  local key = rx .. ":" .. ry .. ":" .. a0 .. ":" .. a1
+-- полоса вдоль нижнего края: альфа по ширине — где бьёт монстр, по высоте — от края вверх до нуля
+local function glowMesh(w, gh, key, cells)
   if glowCache[key] then return glowCache[key] end
-  local v = { { 0, 0, 0, 0, 1, 1, 1, 1 } }
-  local n = 20
+  local n, rows = 32, 8
+  local col = {}
   for i = 0, n do
-    local t = a0 + (a1 - a0) * i / n
-    v[#v + 1] = { math.cos(t) * rx, math.sin(t) * ry, 0, 0, 1, 1, 1, 0 }
+    local u, k = i / n, 0
+    for c, on in pairs(cells) do
+      if on then
+        local d = math.min(1, math.abs(u - (c + 1) / 2) / 0.7)
+        k = math.min(1, k + (1 - d * d) ^ 2) -- соседние пятна сливаются в одно
+      end
+    end
+    col[i] = k
   end
-  local m = lg.newMesh(v, "fan", "static")
+  local v = {}
+  local function vert(i, r)
+    local f = 1 - r / rows
+    v[#v + 1] = { -w / 2 + w * i / n, -gh * r / rows, 0, 0, 1, 1, 1, col[i] * f ^ 1.7 }
+  end
+  for r = 0, rows - 1 do
+    for i = 0, n - 1 do
+      vert(i, r); vert(i + 1, r); vert(i, r + 1)
+      vert(i + 1, r); vert(i + 1, r + 1); vert(i, r + 1)
+    end
+  end
+  local m = lg.newMesh(v, "triangles", "static")
   glowCache[key] = m
   return m
 end
@@ -441,13 +458,13 @@ local function zoneGlow(card, w, h, a)
   if card.kind ~= "enemy" or card.zone == "passive" then return end
   local cells = G.ZONES[card.zone]
   if not cells then return end
-  local rx, ry = math.floor(w * 0.46), math.floor(h * 0.22)
-  local by = h / 2 - 3
-  local pi = math.pi
-  lg.setColor(0.86, 0.12, 0.08, 0.42 * a)
-  if cells[0] then lg.draw(glowMesh(rx, ry, pi, 2 * pi), 0, by) end
-  if cells[-1] then lg.draw(glowMesh(rx, ry, 1.5 * pi, 2 * pi), -w / 2 + 3, by) end
-  if cells[1] then lg.draw(glowMesh(rx, ry, pi, 1.5 * pi), w / 2 - 3, by) end
+  local gh = math.floor(h * 0.26)
+  local key = w .. ":" .. gh .. ":" .. card.zone
+  lg.stencil(function() roundRect("fill", -w / 2, -h / 2, w, h, 10) end, "replace", 1)
+  lg.setStencilTest("greater", 0)
+  lg.setColor(0.4, 0.2, 0.08, a)
+  lg.draw(glowMesh(w, gh, key, cells), 0, h / 2)
+  lg.setStencilTest()
   lg.setColor(1, 1, 1, a)
 end
 D.zoneGlow = zoneGlow

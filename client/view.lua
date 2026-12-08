@@ -1274,7 +1274,6 @@ function V.infoSpec(info)
     call(P.value, "Сила: урон")
     line("При встрече: −" .. v .. " брони и здоровья", CR_)
     if card.zone ~= "passive" then
-      call({ w / 2 - 20, h / 2 - 16 }, ZONE_SHORT[card.zone] or "Бьёт, если пройти мимо", "R")
       line("Удар по проходящим мимо: −" .. v, CR_)
     end
     if card.status then
