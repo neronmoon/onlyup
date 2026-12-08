@@ -314,12 +314,13 @@ function love.update(dt)
   end
   if app.opts.pathshot then
     app.ps_t = (app.ps_t or 0) + dt
-    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.2, "quit" } }
+    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.0, "setup1" }, { 4.6, "shot:setup1.png" }, { 4.8, "setup2" }, { 5.4, "shot:setup2.png" }, { 5.6, "setup3" }, { 6.2, "shot:setup3.png" }, { 6.6, "quit" } }
     for i, e in ipairs(seq) do
       if app.ps_t > e[1] and not app["ps" .. i] then
         app["ps" .. i] = true
         if e[2] == "quit" then love.event.quit()
         elseif e[2]:sub(1, 5) == "shot:" then lg.captureScreenshot(e[2]:sub(6))
+        elseif e[2]:sub(1, 5) == "setup" then app.scene = "setup"; app.setupStep = tonumber(e[2]:sub(6)); app.dirty = true
         else app.scene = e[2]; app.dirty = true end
       end
     end
@@ -483,6 +484,8 @@ function love.draw()
     MU.drawPath()
   elseif app.scene == "upg" then
     MU.drawUpg()
+  elseif app.scene == "setup" then
+    MU.drawSetup()
   elseif app.scene == "ach" then
     MU.drawAch()
   else
@@ -528,7 +531,7 @@ function love.mousepressed(x, y, button, istouch)
   local vx, vy = toVirtual(x, y)
   app.mx, app.my = vx, vy
   app.dirty = true
-  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" or app.scene == "upg" then SND.play("click", 0.7) end
+  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "setup" then SND.play("click", 0.7) end
   if app.scene == "menu" then
     if MU.inRect(vx, vy, app.soundRect) then
       app.profile.settings.muted = SND.toggle()
@@ -537,6 +540,10 @@ function love.mousepressed(x, y, button, istouch)
     end
     local r = MU.pressMenu(vx, vy)
     if r == "start" then startRun() elseif r == "continue" then continueRun() end
+    return
+  end
+  if app.scene == "setup" then
+    if MU.pressSetup(vx, vy) == "start" then PL.haptic("medium"); startRun() end
     return
   end
   if app.scene == "upg" then
@@ -606,6 +613,8 @@ function love.keypressed(k)
     if app.scene == "run" then
       if app.state.over then MU.rw = nil end
       app.scene = "menu"
+    elseif app.scene == "setup" then
+      if (app.setupStep or 1) > 1 then app.setupStep = app.setupStep - 1 else app.scene = "menu" end
     elseif app.scene == "path" or app.scene == "ach" or app.scene == "upg" then app.scene = "menu"
     elseif love.system.getOS() ~= "Web" then love.event.quit() end
     app.dirty = true
