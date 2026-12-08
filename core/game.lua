@@ -281,8 +281,9 @@ function G.hitEnemy(s, r, c, amount, src)
   local card = s.board[r][c]
   if src == "power" and amount > 0 then amount = amount + G.mod(s, "powerDamage") end
   if isBoss(card) and amount > 0 then
-    -- босс получает урон от умений и предметов, но добить его можно только встречей
-    local n = math.min(amount, card.v - 1)
+    -- босс получает урон от умений и предметов; при силе 0 он повержен —
+    -- подойти к нему можно без урона и забрать награду
+    local n = math.min(amount, card.v)
     if n <= 0 then return end
     card.v = card.v - n
     emit(s, { t = "ehit", row = r, col = 2, n = n, src = src })
@@ -939,7 +940,7 @@ local function enemyPhase(s)
   local vr = G.visibleRows(s)
   for r = 1, vr do
     local b = s.board[r][1]
-    if b.kind == "boss" and not s.over then
+    if b.kind == "boss" and not s.over and b.v > 0 then
       local tr = b.trait
       if tr == "grow" and b.v < 30 then
         b.v = b.v + 1

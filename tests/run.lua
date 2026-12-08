@@ -44,7 +44,7 @@ test("no duplicate cards in a row", function()
   end
 end)
 
-test("boss takes effect damage but survives at 1", function()
+test("boss takes effect damage and can be finished by effects", function()
   local s = G.new({ seed = 1 }); blank(s)
   local boss = { kind = "boss", id = "rat_king", v = 10, name = "B" }
   s.board[2] = { boss, boss, boss }
@@ -53,7 +53,9 @@ test("boss takes effect damage but survives at 1", function()
   G.damageVisibleEnemies(s, 3, "test")
   eq(boss.v, 5, "visible damage hits boss once")
   G.damageVisibleEnemies(s, 99, "test")
-  eq(boss.v, 1, "boss not killed by effects")
+  eq(boss.v, 0, "effects bring boss to 0")
+  G.damageVisibleEnemies(s, 5, "test")
+  eq(boss.v, 0, "no negative boss power")
 end)
 
 test("every item works in random games", function()
