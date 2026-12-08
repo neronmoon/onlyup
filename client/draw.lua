@@ -424,46 +424,63 @@ D.ZONE_ICON = ZONE_ICON
 -- направление удара: мягкое красное свечение у нижнего края карты — внизу слева, по центру
 -- или справа, туда, куда монстр бьёт проходящего мимо. Без значков: догадаться можно по свету.
 local glowCache = {}
--- полоса вдоль нижнего края: альфа по ширине — где бьёт монстр, по высоте — от края вверх до нуля
-local function glowMesh(w, gh, key, cells)
+-- маска по ширине: где бьёт монстр (соседние пятна сливаются)
+local function zoneMask(u, cells)
+  local k = 0
+  for c, on in pairs(cells) do
+    if on then
+      local d = math.min(1, math.abs(u - (c + 1) / 2) / 0.7)
+      k = math.min(1, k + (1 - d * d) ^ 2)
+    end
+  end
+  return k
+end
+-- замызганный край: неровные пятна грязи и крапинки у нижнего края с той стороны, куда бьёт монстр
+local function grimeImage(w, gh, zone, cells, seed)
+  local key = w .. ":" .. gh .. ":" .. zone .. ":" .. seed
   if glowCache[key] then return glowCache[key] end
-  local n, rows = 32, 8
-  local col = {}
-  for i = 0, n do
-    local u, k = i / n, 0
-    for c, on in pairs(cells) do
-      if on then
-        local d = math.min(1, math.abs(u - (c + 1) / 2) / 0.7)
-        k = math.min(1, k + (1 - d * d) ^ 2) -- соседние пятна сливаются в одно
+  local S = 1
+  local W, H = math.floor(w * S), math.floor(gh * S)
+  local id = love.image.newImageData(W, H)
+  local rng = love.math.newRandomGenerator(seed * 7919 + #zone)
+  local ox, oy = seed * 13.7, seed * 5.3
+  local N = love.math.noise
+  for y = 0, H - 1 do
+    local fy = 1 - y / H -- 1 у нижнего края, 0 сверху
+    for x = 0, W - 1 do
+      local u = x / (W - 1)
+      local m = zoneMask(u, cells)
+      local a = 0
+      if m > 0 then
+        -- рваная верхняя граница
+        local edge = 0.6 + 0.4 * N(x / (45 * S) + ox, oy)
+        local v = fy - (1 - edge)
+        if v > 0 then
+          local n = 0.55 * N(x / (18 * S) + ox, y / (18 * S) + oy) + 0.3 * N(x / (7 * S) - ox, y / (7 * S) + oy) + 0.15 * N(x / (2.5 * S) + ox, y / (2.5 * S) - oy)
+          a = m * math.min(1, v / edge) ^ 1.2 * math.max(0, 1.25 * n - 0.1)
+          if rng:random() < 0.012 * m * fy then a = math.min(1, a + 0.5) end
+        end
       end
-    end
-    col[i] = k
-  end
-  local v = {}
-  local function vert(i, r)
-    local f = 1 - r / rows
-    v[#v + 1] = { -w / 2 + w * i / n, -gh * r / rows, 0, 0, 1, 1, 1, col[i] * f ^ 1.7 }
-  end
-  for r = 0, rows - 1 do
-    for i = 0, n - 1 do
-      vert(i, r); vert(i + 1, r); vert(i, r + 1)
-      vert(i + 1, r); vert(i + 1, r + 1); vert(i, r + 1)
+      local t = 0.9 + 0.2 * N(x / (5 * S) - ox, y / (5 * S))
+      id:setPixel(x, H - 1 - y, 0.36 * t, 0.27 * t, 0.19 * t, math.min(1, a))
     end
   end
-  local m = lg.newMesh(v, "triangles", "static")
-  glowCache[key] = m
-  return m
+  local img = lg.newImage(id)
+  img:setFilter("linear", "linear")
+  glowCache[key] = img
+  return img
 end
 local function zoneGlow(card, w, h, a)
   if card.kind ~= "enemy" or card.zone == "passive" then return end
   local cells = G.ZONES[card.zone]
   if not cells then return end
-  local gh = math.floor(h * 0.26)
-  local key = w .. ":" .. gh .. ":" .. card.zone
+  local gh = math.floor(h * 0.3)
+  local seed = ((card.uid or 0) % 4) + 1
+  local img = grimeImage(w, gh, card.zone, cells, seed)
   lg.stencil(function() roundRect("fill", -w / 2, -h / 2, w, h, 10) end, "replace", 1)
   lg.setStencilTest("greater", 0)
-  lg.setColor(0.48, 0.36, 0.26, 0.85 * a)
-  lg.draw(glowMesh(w, gh, key, cells), 0, h / 2)
+  lg.setColor(1, 1, 1, 0.75 * a)
+  lg.draw(img, -w / 2, h / 2 - gh)
   lg.setStencilTest()
   lg.setColor(1, 1, 1, a)
 end
