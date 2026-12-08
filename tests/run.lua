@@ -332,5 +332,36 @@ test("endless never wins; ash goes to profile; buying upgrades", function()
   assert(not M.buyUpgrade(p, "choice"))
 end)
 
+test("attacker leaves its trace; passive enemies never strike first", function()
+  local s = G.new({ seed = 1 }); blank(s)
+  s.hero.hp, s.hero.armor = 20, 0
+  s.board[2][2] = { kind = "enemy", id = "slime", v = 3, zone = "front", status = "poison" }
+  G.act(s, { type = "move", col = 2 })
+  assert(s.hero.hp <= 17, "slime hit")
+  eq(s.board[1][2].kind, "toxin"); eq(s.board[1][2].v, 2)
+  s = G.new({ seed = 1 }); blank(s)
+  s.hero.hp, s.hero.armor = 20, 0
+  s.board[2][2] = { kind = "enemy", id = "imp", v = 3, zone = "fan" }
+  G.act(s, { type = "move", col = 2 })
+  eq(s.board[1][2].kind, "trace"); eq(s.board[1][2].id, "fire")
+  local hp = s.hero.hp
+  blank(s); s.board[1][2] = G.traceFor(s, { id = "imp" })
+  G.act(s, { type = "move", col = 2 })
+  eq(s.hero.hp, hp - 3)
+  s = G.new({ seed = 1 }); blank(s)
+  s.hero.hp, s.hero.armor = 20, 0
+  s.board[2][2] = { kind = "enemy", id = "skeleton", v = 5, zone = "passive" }
+  G.act(s, { type = "move", col = 2 })
+  eq(s.hero.hp, 20); eq(s.board[1][2].kind, "enemy")
+end)
+
+test("each floor type has its own enemies", function()
+  local seen = {}
+  for _, b in ipairs(G.Enemies.biomes) do
+    for _, id in ipairs(b.pool) do assert(not seen[id], id .. " in two biomes"); seen[id] = true; assert(G.Enemies.list[id]) end
+    assert(b.bg and b.name)
+  end
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

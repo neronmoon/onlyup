@@ -180,7 +180,7 @@ local frameCol = {
   shield = { 0.5, 0.55, 0.62 }, gold = { 0.72, 0.58, 0.24 }, heart = { 0.66, 0.26, 0.38 }, toxin = { 0.34, 0.56, 0.26 },
   blade = { 0.55, 0.57, 0.64 }, chest = { 0.58, 0.4, 0.22 }, trophy_chest = { 0.62, 0.6, 0.52 },
   curse_chest = { 0.45, 0.2, 0.52 }, merchant = { 0.26, 0.5, 0.4 }, hero = { 0.85, 0.66, 0.3 },
-  shrine = { 0.8, 0.68, 0.3 },
+  shrine = { 0.8, 0.68, 0.3 }, trace = { 0.48, 0.42, 0.36 },
 }
 
 local function cardKey(card)
@@ -378,6 +378,7 @@ D.getFace = getFace
 local function spriteFor(card)
   local k = card.kind
   if k == "enemy" then return S.enemy[card.id] end
+  if k == "trace" then return S.trace[card.id] end
   if k == "boss" then local b = S.boss[card.id] or { "big_demon" }; return b[1], b[2] end
   if k == "item" then return S.item[card.id] or "px_gem", (not S.item[card.id]) and D.itemColor(card.id) or nil end
   return S.kind[k]
@@ -386,6 +387,11 @@ D.spriteFor = spriteFor
 
 local function zoneMarks(card, w, h, a)
   if card.kind ~= "enemy" then return end
+  -- значок «нападает сам»: у мирных его нет
+  if card.zone ~= "passive" then
+    lg.setColor(1, 1, 1, a)
+    S.draw(S.aggro, w / 2 - 22, h / 2 - D.BOT - 4, { scale = 2 })
+  end
   local cx, y = 0, h / 2 - D.BOT - 9
   lg.setColor(0.6, 0.16, 0.13, a)
   local function arrow(dx, dy)
@@ -433,51 +439,16 @@ local function statusIcon(k, x, y, r, a, col)
 end
 D.statusIcon = statusIcon
 
--- иконки умений (вектор): r — радиус круга, в который вписана иконка
-local POWER_COL = { spark = { 1, 0.85, 0.3 }, whirl = { 0.45, 0.85, 1 }, stance = { 0.75, 0.82, 0.95 }, miasma = { 0.5, 0.9, 0.35 },
-  raise_dead = { 0.92, 0.9, 0.82 }, harvest = { 0.8, 0.5, 1 }, drink_venom = { 0.45, 0.95, 0.5 } }
-D.POWER_COL = POWER_COL
+-- иконки умений: пиксельные из пака (S.power); r — радиус круга, в который вписана иконка
+D.POWER_COL = { spark = { 1, 0.85, 0.3 }, whirl = { 1, 0.55, 0.25 }, stance = { 0.45, 0.8, 1 }, miasma = { 0.5, 0.9, 0.35 },
+  raise_dead = { 0.95, 0.6, 0.75 }, harvest = { 0.85, 0.5, 1 }, drink_venom = { 0.45, 0.95, 0.5 } }
 function D.powerIcon(id, x, y, r, a)
-  a = a or 1
-  local c = POWER_COL[id] or { 1, 1, 1 }
-  lg.setColor(c[1], c[2], c[3], a)
-  local k = r / 20
-  if id == "spark" then
-    lg.polygon("fill", x + 3 * k, y - 15 * k, x - 9 * k, y + 2 * k, x - 1 * k, y + 2 * k, x - 4 * k, y + 15 * k, x + 9 * k, y - 3 * k, x + 1 * k, y - 3 * k)
-  elseif id == "whirl" then
-    lg.setLineWidth(3 * k)
-    lg.arc("line", "open", x, y, 13 * k, 0, math.pi * 1.5, 24)
-    lg.arc("line", "open", x + 2 * k, y, 7 * k, math.pi, math.pi * 2.6, 16)
-    lg.circle("fill", x + 13 * k, y, 3 * k)
-  elseif id == "stance" then
-    lg.polygon("fill", x - 12 * k, y - 13 * k, x + 12 * k, y - 13 * k, x + 11 * k, y + 2 * k, x, y + 15 * k, x - 11 * k, y + 2 * k)
-    lg.setColor(0.1, 0.1, 0.15, a)
-    lg.rectangle("fill", x - 2 * k, y - 8 * k, 4 * k, 14 * k)
-    lg.rectangle("fill", x - 7 * k, y - 3 * k, 14 * k, 4 * k)
-  elseif id == "miasma" then
-    lg.circle("fill", x - 7 * k, y + 4 * k, 7 * k)
-    lg.circle("fill", x + 6 * k, y + 5 * k, 6 * k)
-    lg.circle("fill", x, y - 5 * k, 8 * k)
-    lg.setColor(0.1, 0.2, 0.08, a)
-    lg.circle("fill", x - 3 * k, y - 6 * k, 1.8 * k); lg.circle("fill", x + 3 * k, y - 6 * k, 1.8 * k)
-  elseif id == "raise_dead" then
-    lg.circle("fill", x, y - 3 * k, 11 * k)
-    lg.rectangle("fill", x - 6 * k, y + 4 * k, 12 * k, 9 * k, 2 * k)
-    lg.setColor(0.1, 0.08, 0.1, a)
-    lg.circle("fill", x - 4.5 * k, y - 3 * k, 3.2 * k); lg.circle("fill", x + 4.5 * k, y - 3 * k, 3.2 * k)
-    lg.rectangle("fill", x - 1 * k, y + 7 * k, 2 * k, 6 * k)
-  elseif id == "harvest" then
-    lg.setLineWidth(3 * k)
-    lg.line(x + 8 * k, y - 14 * k, x - 6 * k, y + 15 * k)
-    lg.arc("fill", x + 8 * k, y - 14 * k, 14 * k, math.pi * 0.95, math.pi * 1.45, 12)
-    lg.setColor(0.07, 0.055, 0.09, a)
-    lg.arc("fill", x + 10 * k, y - 10 * k, 12 * k, math.pi * 0.95, math.pi * 1.5, 12)
-  elseif id == "drink_venom" then
-    lg.circle("fill", x - 3 * k, y + 5 * k, 9 * k)
-    lg.polygon("fill", x - 11.5 * k, y + 2 * k, x - 3 * k, y - 15 * k, x + 5.5 * k, y + 2 * k)
-    lg.setColor(1, 0.4, 0.45, a)
-    lg.polygon("fill", x + 9 * k, y - 12 * k, x + 15 * k, y - 4 * k, x + 11 * k, y - 4 * k, x + 11 * k, y + 2 * k, x + 7 * k, y + 2 * k, x + 7 * k, y - 4 * k, x + 3 * k, y - 4 * k)
-  end
+  local name = S.power[id]
+  if not name then return end
+  local sc = S.fit(name, r * 2.3, r * 2.3, 1, 6)
+  local d = S.defs[name]
+  lg.setColor(1, 1, 1, a or 1)
+  S.draw(name, x, y + d.bh * sc / 2, { scale = sc })
 end
 
 -- пепел: тлеющий уголёк
@@ -495,6 +466,7 @@ local function valueText(card, shownV)
   if k == "enemy" or k == "boss" or k == "potion" or k == "mana" or k == "shield" or k == "gold" or k == "toxin" or k == "blade" or k == "heart" then
     return tostring(shownV or card.v)
   end
+  if k == "trace" and G.TRACES[card.id].fx then return tostring(card.v) end
 end
 
 local function labelFor(card)
@@ -513,7 +485,8 @@ local function labelFor(card)
   elseif k == "shield" then return "Щит"
   elseif k == "heart" then return "Сердце"
   elseif k == "blade" then return "Клинок"
-  elseif k == "shrine" then return "Святилище" end
+  elseif k == "shrine" then return "Святилище"
+  elseif k == "trace" then return G.TRACES[card.id].name end
 end
 
 -- пиксельная плашка
@@ -621,24 +594,28 @@ function D.card(card, o)
   -- индекс и точки в углах
   local vt = valueText(card, o.shownV)
   if vt and o.blind and card.kind == "enemy" then vt = "?" end
-  local hasStatus = card.kind == "enemy" and card.status
+  local tfx = card.kind == "trace" and G.TRACES[card.id].fx
+  local hasStatus = (card.kind == "enemy" and card.status) or ((tfx == "poison" or tfx == "blind" or tfx == "powerless") and tfx) or nil
+  local sk = card.kind
+  if card.kind == "trace" then sk = tfx == "dmg" and "enemy" or "trace" end
   if vt then
     local big = card.kind == "boss" and not o.narrow
     local plus = (card.kind == "potion" or card.kind == "mana" or card.kind == "gold" or card.kind == "heart") and vt ~= "?"
-    local tw = index((plus and "+" or "") .. vt, fx + 13, fy + TOP / 2 + 2, inkFor(card.kind), a, big)
+    plus = plus or tfx == "trophy"
+    local tw = index((plus and "+" or "") .. vt, fx + 13, fy + TOP / 2 + 2, inkFor(sk), a, big)
     if big then
-      suit(card.kind, fx + 13 + tw + 18, fy + TOP / 2 + 2, a, 28)
+      suit(sk, fx + 13 + tw + 18, fy + TOP / 2 + 2, a, 28)
     else
-      suit(card.kind, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16)
+      suit(sk, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16)
     end
   end
   corners(w, h, col, a, vt ~= nil, hasStatus)
   if hasStatus then
     -- кружок с иконкой: «при ударе накладывает»
-    local sc = ST_COL[card.status] or { 0.5, 0.5, 0.5 }
+    local sc = ST_COL[hasStatus] or { 0.5, 0.5, 0.5 }
     lg.setColor(sc[1], sc[2], sc[3], a)
     lg.circle("fill", w / 2 - 17, fy + TOP / 2 + 2, 10)
-    statusIcon(card.status, w / 2 - 17, fy + TOP / 2 + 2, 6, a)
+    statusIcon(hasStatus, w / 2 - 17, fy + TOP / 2 + 2, 6, a)
   end
   local label = labelFor(card)
   if label then cardLabel(label, w, h, a) end

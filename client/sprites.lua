@@ -11,7 +11,13 @@ S.enemy = {
   rat = "tiny_zombie", skeleton = "skelet", slime = "swampy", bat = "doc", goblin = "goblin",
   spider = "slug", cultist = "necromancer", spearman = "masked_orc", totem = "orc_shaman",
   golem = "orc_warrior", imp = "chort", witch = "muddy", wraith = "ice_zombie",
+  zombie = "zombie", shroom = "pumpkin_dude", faceless = "wogol",
 }
+-- следы врагов (G.TRACES); sk_* — иконки пака pbarry «Skill Icons» (assets/icons)
+S.trace = { bones = "skull", spores = "sk_0_2", fog = "sk_1_5", trap = "floor_spikes", fire = "sk_2_1", seal = "sk_5_0", rubble = "weapon_spear" }
+-- иконки умений и значок «нападает сам»
+S.power = { spark = "sk_1_3", whirl = "sk_2_2", stance = "sk_1_6", miasma = "sk_0_1", raise_dead = "sk_3_1", harvest = "sk_3_7", drink_venom = "sk_0_5" }
+S.aggro = "sk_4_0"
 S.boss = {
   rat_king = { "big_zombie" }, colossus = { "ogre" }, brood = { "ogre", { 0.6, 1, 0.55 } },
   devourer = { "big_demon" }, forgelord = { "big_zombie", { 1, 0.62, 0.4 } },
@@ -144,6 +150,22 @@ function S.load()
     build(base, list)
   end
   for n, r in pairs(rects) do if not defs[n] then build(n, { r }) end end
+
+  -- иконки умений: лист 8×8 по 16 px
+  local kd = love.image.newImageData("assets/icons/skills.png")
+  local kimg = lg.newImage(kd)
+  kimg:setFilter("nearest", "nearest")
+  local KW, KH = kd:getDimensions()
+  for r = 0, KH / 16 - 1 do
+    for c = 0, KW / 16 - 1 do
+      local acc = { 999, 999, -1, -1 }
+      bboxOf(kd, c * 16, r * 16, 16, 16, acc)
+      if acc[3] >= 0 then
+        defs["sk_" .. r .. "_" .. c] = { img = kimg, quads = { lg.newQuad(c * 16, r * 16, 16, 16, KW, KH) }, fw = 16, fh = 16,
+          bx = acc[1], by = acc[2], bw = acc[3] - acc[1] + 1, bh = acc[4] - acc[2] + 1 }
+      end
+    end
+  end
 
   -- свои иконки: собираем в один атлас
   local list, totalW, maxH = {}, 0, 0

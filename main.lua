@@ -84,8 +84,19 @@ local function drawBackground()
     lg.setColor(col[1], col[2], col[3], a)
     lg.draw(BG.grad, cx - rx, cy - ry, 0, rx * 2 / BG.N, ry * 2 / BG.N)
   end
-  glow(A.W / 2, 560, 560, 620, { 0.2, 0.15, 0.11 }, 0.85)
-  glow(A.W / 2, 700, 300, 260, { 0.32, 0.22, 0.13 }, 0.35)
+  -- цвета свечения: в забеге — от типа этажа (плавный переход), в меню — тёплые
+  local want = { { 0.2, 0.15, 0.11 }, { 0.32, 0.22, 0.13 } }
+  if app.scene == "run" and app.state and app.state.level then want = G.floorType(app.state).bg end
+  BG.cur = BG.cur or { { unpack(want[1]) }, { unpack(want[2]) } }
+  local k = math.min(1, love.timer.getDelta() * 2.5)
+  BG.moving = false
+  for i = 1, 2 do for j = 1, 3 do
+    local dv = want[i][j] - BG.cur[i][j]
+    BG.cur[i][j] = BG.cur[i][j] + dv * k
+    if math.abs(dv) > 0.004 then BG.moving = true end
+  end end
+  glow(A.W / 2, 560, 560, 620, BG.cur[1], 0.85)
+  glow(A.W / 2, 700, 300, 260, BG.cur[2], 0.35)
   lg.setColor(1, 1, 1, 1)
   lg.draw(BG.grain, BG.quad, 0, 0, 0, 1.5, 1.5)
 end
@@ -279,7 +290,7 @@ function love.run()
     -- кадр анимации спрайтов сменился (8 к/с) — перерисовать
     local af = math.floor(love.timer.getTime() * 8)
     if af ~= app.af then app.af = af; app.dirty = true end
-    local need = app.dirty or (app.scene == "run" and (V.animating() or V.tutorial)) or MU.animating() or app.opts.bot or app.opts.shots or app.perf
+    local need = app.dirty or (BG and BG.moving) or (app.scene == "run" and (V.animating() or V.tutorial)) or MU.animating() or app.opts.bot or app.opts.shots or app.perf
     if need and lg.isActive() then
       lg.origin()
       lg.clear(0, 0, 0)

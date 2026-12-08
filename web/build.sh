@@ -6,7 +6,7 @@ MEM=268435456
 OUT=web/dist
 rm -rf "$OUT" web/game.love
 [ -d web/node_modules/love.js ] || (cd web && npm i --no-save love.js@11.4.1)
-zip -9 -qr web/game.love main.lua conf.lua core client assets/0x72 assets/fonts -x '*.DS_Store'
+zip -9 -qr web/game.love main.lua conf.lua core client assets/0x72 assets/icons assets/fonts -x '*.DS_Store'
 node web/node_modules/love.js/index.js -c -t "Glubiny" -m $MEM web/game.love "$OUT"
 rm -rf "$OUT/theme"
 sed "s/__MEM__/$MEM/" web/index.html > "$OUT/index.html"

@@ -14,8 +14,8 @@ G.STORED_ROWS = 4      -- в памяти 4 ряда вперёд (4-й — «т
 G.BASE_VISIBLE = 3
 G.LEVELS = 10 -- этажей башни; каждый третий (кроме последнего) — святилище без босса
 G.SHRINE_EVERY = 3
-G.ENEMY_WEIGHT = tonumber(os and os.getenv and os.getenv("CG_EW") or "") or 80
-G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 0.9
+G.ENEMY_WEIGHT = tonumber(os and os.getenv and os.getenv("CG_EW") or "") or 75
+G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 1.0
 G.ENEMY_RAND = tonumber(os and os.getenv and os.getenv("CG_ER") or "") or 2
 G.BOSS_BASE = tonumber(os and os.getenv and os.getenv("CG_BB") or "") or 5
 G.KILL_MANA = tonumber(os and os.getenv and os.getenv("CG_KM") or "") or 1
@@ -390,6 +390,32 @@ local function makeEnemy(s)
   return { kind = "enemy", id = id, v = v, zone = def.zone, status = def.status }
 end
 
+-- Следы: что остаётся на месте врага, который ударил и ушёл.
+-- fx: dmg (урон, броня гасит), poison/blind/powerless (статус), trophy (+трофеи), nil — пусто
+G.TRACES = {
+  bones  = { name = "Кости",        fx = "trophy",    v = 1, desc = "Останки. Наступи: +1 трофей." },
+  spores = { name = "Споры",        fx = "poison",    v = 2, desc = "Наступи: Яд +2." },
+  fog    = { name = "Чумной туман", fx = "blind",     v = 2, desc = "Наступи: Слепота +2." },
+  trap   = { name = "Капкан",       fx = "dmg",       v = 2, desc = "Наступи: 2 урона (броня гасит)." },
+  fire   = { name = "Пламя",        fx = "dmg",       v = 3, desc = "Наступи: 3 урона (броня гасит)." },
+  seal   = { name = "Печать",       fx = "powerless", v = 2, desc = "Наступи: Бессилие +2." },
+  rubble = { name = "Обломки",      v = 0, desc = "Сломанное копьё. Ничего не даёт." },
+}
+function G.traceFor(s, card)
+  local def = Enemies.list[card.id]
+  local id = def and def.leaves
+  local t
+  if id == "puddle" then
+    t = { kind = "toxin", v = 2 }
+  elseif id and G.TRACES[id] then
+    t = { kind = "trace", id = id, v = G.TRACES[id].v }
+  else
+    t = PATH()
+  end
+  t.lx = card.lx
+  return t
+end
+
 local function genCard(s, allowEnemy)
   local d = s.level.depth
   local w = {
@@ -492,12 +518,15 @@ local function startLevel(s, idx)
   elseif G.isFinal(s, idx) then
     bossDef = Enemies.bosses[#Enemies.bosses]
   else
+    -- боссы своего типа этажа; не повторяем, пока есть невиданные
     s.flags.bossesSeen = s.flags.bossesSeen or {}
-    local pool = {}
-    for i = 1, #Enemies.bosses - 1 do
-      if not s.flags.bossesSeen[Enemies.bosses[i].id] then pool[#pool + 1] = Enemies.bosses[i] end
+    local own = {}
+    for _, id in ipairs(Enemies.biomes[biome].bosses) do
+      for _, b in ipairs(Enemies.bosses) do if b.id == id then own[#own + 1] = b end end
     end
-    if #pool == 0 then s.flags.bossesSeen = {}; for i = 1, #Enemies.bosses - 1 do pool[i] = Enemies.bosses[i] end end
+    local pool = {}
+    for _, b in ipairs(own) do if not s.flags.bossesSeen[b.id] then pool[#pool + 1] = b end end
+    if #pool == 0 then pool = own end
     bossDef = RNG.pick(s.rng, pool)
     s.flags.bossesSeen[bossDef.id] = true
   end
@@ -511,9 +540,16 @@ local function startLevel(s, idx)
   s.flags.powerUsedThisLevel = false
   s.board = {}
   for r = 1, G.STORED_ROWS do s.board[r] = genRow(s) end
-  emit(s, { t = "level", idx = idx, biome = Enemies.biomes[biome].name, boss = bossDef and bossDef.name, shrine = shrine or nil })
+  emit(s, { t = "level", idx = idx, biome = G.floorName(s), boss = bossDef and bossDef.name, shrine = shrine or nil })
   fire(s, "onLevelStart", {})
 end
+
+-- тип этажа: название и фон (святилище — свой тип, враги — от биома)
+function G.floorType(s)
+  if s.level.shrine then return Enemies.shrineBiome end
+  return Enemies.biomes[s.level.biome]
+end
+function G.floorName(s) return G.floorType(s).name end
 
 function G.new(opts)
   opts = opts or {}
@@ -691,6 +727,11 @@ local function applyCard(s, card, col)
   elseif k == "shield" then G.setArmor(s, card.v + G.mod(s, "shieldBonus"), "shield")
   elseif k == "gold" then G.addGold(s, math.max(0, card.v + G.mod(s, "goldBonus")), "gold")
   elseif k == "toxin" then G.addStatus(s, "poison", card.v)
+  elseif k == "trace" then
+    local def = G.TRACES[card.id]
+    if def.fx == "dmg" then G.damageHero(s, card.v, "trap", nil)
+    elseif def.fx == "trophy" then h.trophies = h.trophies + card.v; emit(s, { t = "trophy", n = card.v })
+    elseif def.fx then G.addStatus(s, def.fx, card.v) end
   elseif k == "blade" then
     s.board[1][col] = PATH() -- сам клинок не бьёт по своей клетке
     G.damageVisibleEnemies(s, card.v + G.mod(s, "bladeBonus") + G.mod(s, "bladePerCurse") * G.curseCount(s), "blade")
@@ -737,7 +778,8 @@ local function enemyPhase(s)
             emit(s, { t = "eattack", row = r, col = c, v = card.v, id = card.id })
             G.damageHero(s, card.v, "enemy", { row = r, col = c })
             if card.status and not s.over then G.addStatus(s, card.status, card.v) end
-            s.board[r][c] = PATH()
+            s.board[r][c] = G.traceFor(s, card)
+            emit(s, { t = "trace", row = r, col = c })
           end
         end
       end

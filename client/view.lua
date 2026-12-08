@@ -55,7 +55,7 @@ function V.start(s)
   end
   V.hero.y = V.rowY(0) + 300
   T.to(V.hero, 0.45, { y = V.rowY(0) }, "outBack", 0.2)
-  V.showBanner(s.level.idx, G.Enemies.biomes[s.level.biome].name, s.level.boss and s.level.boss.name, s.level.shrine)
+  V.showBanner(s.level.idx, G.floorName(s), s.level.boss and s.level.boss.name, s.level.shrine)
   SND.music(s.level.biome)
 end
 
@@ -122,9 +122,9 @@ local function wait(t) V.waitT = t; coroutine.yield() end
 function V.showBanner(idx, biome, boss, shrine)
   local desc = ""
   for _, b in ipairs(G.Enemies.bosses) do if b.name == boss then desc = " — " .. b.desc end end
-  local title = G.endless(V.s) and ("Бесконечная башня · этаж " .. idx) or ("Этаж " .. idx .. " / " .. G.LEVELS)
+  local title = G.endless(V.s) and "Бесконечная башня" or ("Башня · " .. idx .. " из " .. G.LEVELS)
   local line = shrine and "В конце этажа святилище: выбери благословение" or ("Босс: " .. (boss or "?") .. desc)
-  V.banner = { a = 0, y = 380, title = title, sub = shrine and "Святилище" or biome, boss = line }
+  V.banner = { a = 0, y = 380, title = title, sub = biome .. " — этаж " .. idx, boss = line }
   T.to(V.banner, 0.25, { a = 1, y = 360 }, "outCubic")
   T.to(V.banner, 0.4, { a = 0 }, "inQuad", 1.3, function() V.banner = nil end)
 end
@@ -712,7 +712,7 @@ function V.optionAt(x, y)
 end
 
 ---------------------------------------------------------------- отрисовка
-local zoneText = { front = "бьёт прямо вниз", fan = "бьёт веером (3 клетки)", lunge = "бьёт прямо, достаёт через ряд", passive = "не бьёт; пока виден — враги растут" }
+local zoneText = { front = "бьёт прямо вниз", fan = "бьёт веером (3 клетки)", lunge = "бьёт прямо, достаёт через ряд", passive = "сам не нападает" }
 local kindText = {
   potion = function(c) return "Зелье", "+" .. c.v .. " HP" end,
   mana = function(c) return "Зелье маны", "+" .. c.v .. " маны" end,
@@ -725,6 +725,7 @@ local kindText = {
   merchant = function() return "Торговец", "Купить предмет за золото" end,
   trophy_chest = function() return "Сундук трофеев", "Редкие предметы за трофеи" end,
   curse_chest = function() return "Проклятый сундук", "Проклятие + редкий предмет, или заплати 5 HP" end,
+  trace = function(c) local t = G.TRACES[c.id]; return t.name, t.desc .. "\nОсталось от врага, который ударил и ушёл." end,
 }
 
 function V.tooltipFor(card)
@@ -734,9 +735,11 @@ function V.tooltipFor(card)
     local reach = ({ front = "прямо перед тобой", fan = "перед тобой или по диагонали", lunge = "прямо перед тобой, даже через ряд" })[card.zone]
     local d
     if card.zone == "passive" then
-      d = "Шагнёшь на него — потеряешь " .. v .. " HP и убьёшь его.\nСам не бьёт, но пока он виден, другие враги усиливаются."
+      d = "Мирный: сам не нападает. Шагнёшь на него — потеряешь " .. v .. " HP и убьёшь его."
+      if card.id == "totem" then d = d .. "\nПока он виден, другие враги усиливаются." end
     else
-      d = "Шагнёшь на него — потеряешь " .. v .. " HP (сначала уходит броня) и убьёшь его.\nОбойдёшь — ударит на " .. v .. ", если окажется " .. reach .. ", и исчезнет."
+      local tr = def.leaves == "puddle" and "ядовитую лужу" or (def.leaves and G.TRACES[def.leaves] and G.TRACES[def.leaves].name:lower()) or nil
+      d = "Агрессивный. Шагнёшь на него — потеряешь " .. v .. " HP (сначала уходит броня) и убьёшь его.\nОбойдёшь — ударит на " .. v .. ", если окажется " .. reach .. ", и уйдёт" .. (tr and (", оставив " .. tr) or "") .. "."
     end
     if card.status then d = d .. "\nПри ударе: " .. statusNames[card.status] .. "." end
     return def.name, d
@@ -840,6 +843,9 @@ function V.drawHud()
     lg.setFont(A.fonts.ui16b)
     lg.setColor(0.92, 0.87, 0.78)
     lg.printf("‹  Меню", b[1], b[2] + b[4] / 2 - A.fonts.ui16b:getHeight() / 2, b[3], "center")
+    -- тип этажа и номер
+    lg.setColor(0.85, 0.75, 0.58, 0.9)
+    lg.printf(G.floorName(s) .. " — этаж " .. s.level.idx .. (G.endless(s) and "" or (" / " .. G.LEVELS)), 0, b[2] + b[4] / 2 - A.fonts.ui16b:getHeight() / 2, A.W, "center")
   end
   -- нижняя строка 1: мана (значок + камни), золото, трофеи
   local my = 893

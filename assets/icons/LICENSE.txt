@@ -1,0 +1,4 @@
+skills.png — "Skill Icons" by pbarry, https://pbarry.itch.io/ability-icons
+License (from the asset page): use in any number of commercial or non-commercial projects,
+modify them to suit your needs, use in a project without having to credit the author.
+Modified here: the dark tile background was made transparent.
