@@ -22,7 +22,7 @@ I.list = {
     mods = { shieldBonus = 1 } },
   iron_ring = { name = "Железное кольцо", rarity = "common", set = "guard", icon = "it_0_0", desc = "+1 к броне в начале этажа",
     hooks = { onLevelStart = function(s, ctx, n, G) G.addArmor(s, n, "iron_ring") end } },
-  soft_boots = { name = "Мягкие сапоги", rarity = "common", icon = "it_10_5", desc = "Скрытность на 1 ход в начале этажа",
+  soft_boots = { name = "Мягкие сапоги", rarity = "common", set = "shadow", icon = "it_10_5", desc = "Скрытность на 1 ход в начале этажа",
     hooks = { onLevelStart = function(s, ctx, n, G) G.addStatus(s, "stealth", n) end } },
   candle = { name = "Огарок", rarity = "common", set = "arcane", icon = "it_4_12", desc = "+1 маны от зелий маны",
     mods = { manaBonus = 1 } },
@@ -108,7 +108,7 @@ I.list = {
     hooks = { beforeDamage = function(s, ctx, n, G) if ctx.src == "enemy" and ctx.amount >= 3 then ctx.amount = ctx.amount - n end end } },
   guardian_amulet = { name = "Амулет стража", rarity = "rare", set = "guard", icon = "it_0_8", desc = "Защита на 2 хода в начале этажа",
     hooks = { onLevelStart = function(s, ctx, n, G) G.addStatus(s, "guard", 2 * n) end } },
-  shadow_hood = { name = "Капюшон теней", rarity = "epic", set = "arcane", icon = "it_9_8", desc = "Скрытность на 1 ход после каждого умения",
+  shadow_hood = { name = "Капюшон теней", rarity = "epic", set = "shadow", icon = "it_9_8", desc = "Скрытность на 1 ход после каждого умения",
     hooks = { onPowerUse = function(s, ctx, n, G) G.addStatus(s, "stealth", n) end } },
   focus_lens = { name = "Линза фокуса", rarity = "rare", set = "arcane", icon = "it_0_5", desc = "+1 к урону умений",
     mods = { powerDamage = 1 } },
@@ -136,7 +136,7 @@ I.list = {
   -- ===================== Фиолетовые (epic) =====================
   anvil = { name = "Наковальня", rarity = "epic", unique = true, set = "guard", icon = "it_8_7", desc = "Щиты прибавляют броню, а не заменяют её (не больше двух щитов)",
     mods = { anvil = 1 } },
-  dusk_cloak = { name = "Плащ сумерек", rarity = "epic", unique = true, icon = "it_0_2", desc = "Пока брони нет, удары мимо слабее на 2 (не меньше 1)",
+  dusk_cloak = { name = "Плащ сумерек", rarity = "epic", unique = true, set = "shadow", icon = "it_0_2", desc = "Пока брони нет, удары мимо слабее на 2 (не меньше 1)",
     mods = { duskCloak = 1 } },
   living_armor = { name = "Живой доспех", rarity = "epic", set = "guard", icon = "it_10_0", desc = "+1 к броне за каждый ход без урона",
     hooks = { onTurnEnd = function(s, ctx, n, G)
@@ -172,7 +172,25 @@ I.list = {
     mods = { bladePerPoison = 1 } },
   heavy_plate = { name = "Тяжёлые латы", rarity = "epic", set = "guard", icon = "it_11_8", desc = "+3 к броне от щитов\nУмение дороже на 1",
     mods = { shieldBonus = 3, powerCost = 1 } },
-  assassin_mark = { name = "Метка убийцы", rarity = "epic", icon = "it_7_11", desc = "Каждая победа над монстром даёт Скрытность на следующий ход",
+  -- ядра сборок: петли, где одно действие кормит другое
+  resonance = { name = "Резонанс", rarity = "epic", set = "arcane", icon = "it_1_6", desc = "Монстр, павший от умения, даёт 1 маны",
+    hooks = { onEffectKill = function(s, ctx, n, G) if ctx.src == "power" then G.addMana(s, n, "resonance") end end } },
+  mirror_shield = { name = "Зеркальный щит", rarity = "epic", set = "guard", icon = "it_3_2", desc = "Урон, поглощённый бронёй, отражается в сильнейшего видимого монстра",
+    hooks = { onArmorAbsorb = function(s, ctx, n, G)
+      local b = strongest(s, G); if b then G.hitEnemy(s, b.r, b.c, ctx.amount * n, "item") end end } },
+  fortress = { name = "Крепость", rarity = "legendary", unique = true, set = "guard", icon = "it_5_3", desc = "Встреча с монстром ничего не стоит, если брони не меньше его силы",
+    mods = { fortress = 1 } },
+  soul_forge = { name = "Кузня душ", rarity = "epic", set = "blades", icon = "it_7_6", desc = "Каждая 2-я победа над монстром кладёт впереди клинок",
+    hooks = {
+      onKill = function(s, ctx, n, G) s.forge = (s.forge or 0) + 1; if s.forge % 2 == 0 then for _ = 1, n do G.spawnBlade(s) end end end,
+      onEffectKill = function(s, ctx, n, G) s.forge = (s.forge or 0) + 1; if s.forge % 2 == 0 then for _ = 1, n do G.spawnBlade(s) end end end } },
+  gilded_edge = { name = "Позолоченное лезвие", rarity = "epic", set = "gold", icon = "it_7_3", desc = "+1 к урону умений и клинков за каждые 15 золота",
+    mods = { gildedEdge = 1 } },
+  greed = { name = "Жадность", rarity = "legendary", unique = true, set = "gold", icon = "it_12_1", desc = "Нехватка маны оплачивается золотом: 3 за единицу",
+    mods = { goldMana = 1 } },
+  shadow_strike = { name = "Удар из тени", rarity = "epic", unique = true, set = "shadow", icon = "it_6_6", desc = "Из Скрытности встреча с монстром не наносит урона",
+    mods = { shadowStrike = 1 } },
+  assassin_mark = { name = "Метка убийцы", rarity = "epic", set = "shadow", icon = "it_7_11", desc = "Каждая победа над монстром даёт Скрытность на следующий ход",
     -- скрытность включается в конце хода, чтобы действовать весь следующий ход и быть видной на карте героя
     hooks = { onKill = function(s, ctx, n, G) s.markPending = (s.markPending or 0) + n end,
       onTurnEnd = function(s, ctx, n, G)
@@ -274,6 +292,10 @@ I.sets = {
   venom = { name = "Яд", bonuses = {
     { need = 2, desc = "+1 к броне в конце хода, пока действует Яд", hooks = { onTurnEnd = function(s, ctx, n, G) if s.hero.st.poison > 0 then G.addArmor(s, 1, "set_venom") end end } },
     { need = 4, desc = "Пока действует Яд, в конце хода наносит 1 урона всем видимым", hooks = { onTurnEnd = function(s, ctx, n, G) if s.hero.st.poison > 0 then G.damageVisibleEnemies(s, 1, "set_venom") end end } },
+  } },
+  shadow = { name = "Тень", bonuses = {
+    { need = 2, desc = "Скрытность на 1 ход в начале этажа", hooks = { onLevelStart = function(s, ctx, n, G) G.addStatus(s, "stealth", 1) end } },
+    { need = 4, desc = "Победа над монстром из Скрытности восстанавливает 2 здоровья", hooks = { onKill = function(s, ctx, n, G) if s.hero.st.stealth > 0 then G.heal(s, 2, "set_shadow") end end } },
   } },
   gold = { name = "Торговец", bonuses = {
     { need = 2, desc = "+1 золота с каждой карты золота", mods = { goldBonus = 1 } },

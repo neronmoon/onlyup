@@ -238,6 +238,7 @@ function G.damageHero(s, amount, src, info)
   h.hp = h.hp - rest
   s.tookDamage = true
   emit(s, { t = "hurt", n = rest, armor = absorbed, src = src, row = info and info.row, col = info and info.col })
+  if absorbed > 0 then fire(s, "onArmorAbsorb", { amount = absorbed, src = src }) end
   fire(s, "onDamageTaken", { amount = amount })
   checkDeath(s)
 end
@@ -280,6 +281,10 @@ end
 function G.hitEnemy(s, r, c, amount, src)
   local card = s.board[r][c]
   if src == "power" and amount > 0 then amount = amount + G.mod(s, "powerDamage") end
+  -- Позолоченное лезвие: +1 к урону умений и клинков за каждые 15 золота
+  if (src == "power" or src == "blade") and amount > 0 and G.mod(s, "gildedEdge") > 0 then
+    amount = amount + math.floor(s.hero.gold / 15) * G.mod(s, "gildedEdge")
+  end
   if isBoss(card) and amount > 0 then
     -- босс получает урон от умений и предметов; при силе 0 он повержен —
     -- подойти к нему можно без урона и забрать награду
@@ -300,6 +305,21 @@ function G.hitEnemy(s, r, c, amount, src)
     emit(s, { t = "edie", row = r, col = c, src = src })
     fire(s, "onEffectKill", { card = card, v = was, src = src, row = r, col = c })
   end
+end
+
+-- кладёт клинок на случайную простую клетку впереди (не на монстра, сундук, предмет или портал)
+local SPAWN_OK = { path = true, trace = true, toxin = true, gold = true, potion = true, mana = true, shield = true }
+function G.spawnBlade(s)
+  local cells = {}
+  for r = 2, G.STORED_ROWS do
+    for c = 1, G.COLS do
+      if s.board[r] and SPAWN_OK[s.board[r][c].kind] then cells[#cells + 1] = { r, c } end
+    end
+  end
+  if #cells == 0 then return end
+  local cell = RNG.pick(s.rng, cells)
+  s.board[cell[1]][cell[2]] = { kind = "blade", v = 2 + math.floor(s.level.depth / 3), lx = laneOf(s, cell[1], cell[2]) }
+  emit(s, { t = "spawn", row = cell[1], col = cell[2] })
 end
 
 function G.damageVisibleEnemies(s, amount, src)
@@ -422,6 +442,7 @@ end
 local RARITY_ORDER = { "common", "rare", "epic", "legendary" }
 G.RARITY_ORDER = RARITY_ORDER
 local RARITY_RANK = { common = 1, rare = 2, epic = 3, legendary = 4 }
+G.SET_STEER = tonumber(os.getenv and os.getenv("CG_STEER") or "") or 0.45
 local function rollRarity(s, minRarity)
   local w = Items.rarityWeights
   local list = {}
@@ -445,6 +466,20 @@ function G.rollItem(s, opts)
     if ok then pool[#pool + 1] = id end
   end
   table.sort(pool) -- детерминизм независимо от порядка pairs
+  -- сборка: почти в половине случаев предлагаем предмет из уже начатого набора
+  if not opts.cursed and #pool > 1 and #s.items > 0 and RNG.chance(s.rng, G.SET_STEER) then
+    local owned = {}
+    for i = 1, #s.items do
+      local d = Items.list[s.items[i].id]
+      if d and d.set then owned[d.set] = true end
+    end
+    local f = {}
+    for _, id in ipairs(pool) do
+      local set = Items.list[id].set
+      if set and owned[set] then f[#f + 1] = id end
+    end
+    if #f > 0 then pool = f end
+  end
   if #pool == 0 then
     -- редкость исчерпана (все уникальные взяты) — на ступень ниже
     if not opts.cursed and rarity ~= "common" then
@@ -818,7 +853,17 @@ local function applyCard(s, card, col)
   if k == "enemy" then
     local v = card.v
     emit(s, { t = "attack", col = col, v = v, id = card.id })
-    G.damageHero(s, v, "step", { row = 1, col = col })
+    local dmg = v
+    -- Удар из тени: из Скрытности встреча бесплатна
+    if G.mod(s, "shadowStrike") > 0 and h.st.stealth > 0 then dmg = 0 end
+    -- Крепость: если брони не меньше силы монстра, встреча ничего не стоит
+    if dmg <= 0 then
+      emit(s, { t = "proc", item = "shadow_strike" })
+    elseif G.mod(s, "fortress") > 0 and h.armor >= dmg then
+      emit(s, { t = "proc", item = "fortress" })
+    else
+      G.damageHero(s, dmg, "step", { row = 1, col = col })
+    end
     h.trophies = h.trophies + v
     s.stats.kills = s.stats.kills + 1
     emit(s, { t = "trophy", n = v })
@@ -1045,6 +1090,8 @@ function G.canUsePower(s)
   if s.hero.st.powerless > 0 then return false end
   local cost = G.powerCost(s)
   if s.hero.mana >= cost then return true end
+  -- Жадность: недостающая мана оплачивается золотом, 3 за единицу
+  if G.mod(s, "goldMana") > 0 and s.hero.gold >= 3 * (cost - s.hero.mana) then return true end
   -- Кровавая печать: недостающая мана оплачивается здоровьем, 2 за единицу
   return G.mod(s, "bloodMana") > 0 and s.hero.hp > 2 * (cost - s.hero.mana)
 end
@@ -1134,7 +1181,12 @@ local function doPower(s)
   else
     local lack = cost - s.hero.mana
     s.hero.mana = 0
-    G.loseHpSafe(s, 2 * lack, "blood_seal")
+    if G.mod(s, "goldMana") > 0 and s.hero.gold >= 3 * lack then
+      s.hero.gold = s.hero.gold - 3 * lack
+      emit(s, { t = "spend", cur = "gold", n = 3 * lack, src = "greed" })
+    else
+      G.loseHpSafe(s, 2 * lack, "blood_seal")
+    end
   end
   s.stats.powerUses = s.stats.powerUses + 1
   emit(s, { t = "power", id = s.hero.power, cost = cost })

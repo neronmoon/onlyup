@@ -1,4 +1,4 @@
--- Сила предметов: luajit sim/items.lua runs [id1,id2,...|all] [copies]
+-- Сила предметов: luajit sim/items.lua runs [id1,id2,a+b,...|all] [copies]  (a+b — вместе)
 -- Для каждого предмета: забеги с этим предметом с начала против базового (те же сиды).
 package.path = "./?.lua;" .. package.path
 local G = require("core.game")
@@ -33,7 +33,9 @@ if which == "base" then
   print(string.format("BASE %.3f %.2f", w, l))
 else
   for _, id in ipairs(ids) do
-    local w, l = play({ id })
+    local set = {}
+    for part in id:gmatch("[^+]+") do set[#set + 1] = part end -- «a+b» — комбинация
+    local w, l = play(set)
     print(string.format("%s %.3f %.2f", id, w, l)); io.stdout:flush()
   end
 end
