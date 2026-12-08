@@ -1121,33 +1121,134 @@ end
 
 ---------------------------------------------------------------- экран «что это за карта»
 -- V.info = { card = c, r = row, c = col } | { item = it } | { hero = true }
-function V.infoText(info)
+-- Разметка как в «анатомии карты»: выноски к частям карты, теги и пара коротких строк.
+local TAG = {
+  monster = { 0.75, 0.3, 0.26 }, calm = { 0.45, 0.55, 0.45 }, supply = { 0.4, 0.6, 0.8 }, find = { 0.7, 0.5, 0.3 },
+  item = { 0.85, 0.7, 0.3 }, trap = { 0.4, 0.62, 0.3 }, gray = { 0.55, 0.53, 0.5 }, portal = { 0.6, 0.45, 0.8 },
+}
+local ZONE_SHORT = { front = "Бьёт прямо вниз", fan = "Бьёт вниз и наискось", lunge = "Бьёт вниз через ряд" }
+local function stTag(k) return { statusNames[k], D.ST_COL[k] } end
+
+function V.infoSpec(info)
   local s = V.s
+  local w, h, T, B = D.CW, D.CH, D.TOP, D.BOT
+  local P = {
+    value = { -w / 2 + 24, -h / 2 + T / 2 + 2 }, corner = { w / 2 - 17, -h / 2 + T / 2 + 2 },
+    swords = { w / 2 - 22, h / 2 - B - 12 }, arrows = { 0, h / 2 - B - 9 }, pic = { 0, -10 },
+  }
+  local sp = { call = {}, tags = {}, lines = {} }
+  local function call(at, text, side) sp.call[#sp.call + 1] = { at = at, text = text, side = side or (at[1] < 0 and "L" or "R") } end
+  local function tag(t, col) sp.tags[#sp.tags + 1] = { t, col } end
+  local function line(t, col) sp.lines[#sp.lines + 1] = { t, col } end
+
   if info.hero then
-    local h = s.hero
-    local p = G.Heroes.powers[h.power]
-    local d = "HP " .. h.hp .. " из " .. h.maxHp .. ". Кончатся — забег окончен.\n"
-      .. "Броня " .. h.armor .. ": принимает удары раньше HP.\n"
-      .. "Своего урона у героя нет: наступая на монстра, ты платишь его силой и убиваешь его.\n\n"
-      .. "Умение «" .. p.name .. "»: " .. p.desc .. " Стоит " .. G.powerCost(s) .. " маны — она наполняет кольцо справа внизу."
-    local st = {}
+    local hh = s.hero
+    local p = G.Heroes.powers[hh.power]
+    sp.title = G.Heroes.list[s.heroId].name
+    call({ -w / 2 + 34, -h / 2 + T / 2 + 2 }, "HP: кончатся — конец забега")
+    call({ w / 2 - 22, -h / 2 + T / 2 + 2 }, "Броня: принимает удары первой")
+    call(P.pic, "Это ты", "R")
+    tag("Герой", TAG.item)
     for _, k in ipairs({ "poison", "blind", "powerless", "stealth", "guard" }) do
-      if (h.st[k] or 0) > 0 then st[#st + 1] = ST_INFO[k] .. " Сейчас: " .. h.st[k] .. "." end
+      if (hh.st[k] or 0) > 0 then tag(statusNames[k] .. " " .. hh.st[k], D.ST_COL[k]); line(ST_INFO[k]) end
     end
-    if #st > 0 then d = d .. "\n\n" .. table.concat(st, "\n") end
-    return G.Heroes.list[s.heroId].name, d
+    line("Урона у героя нет: наступая на монстра, платишь его силой.")
+    line("Умение «" .. p.name .. "» (" .. G.powerCost(s) .. " маны): " .. p.desc)
+    return sp
   end
   if info.item then
     local def = G.Items.list[info.item.id]
-    local rar = def.cursed and "Проклятие" or ({ common = "Обычный предмет", rare = "Редкий предмет", legendary = "Легендарный предмет" })[def.rarity]
-    return def.name .. (info.item.n > 1 and (" ×" .. info.item.n) or ""), rar .. ".\n" .. def.desc
+    sp.title = def.name .. (info.item.n > 1 and (" ×" .. info.item.n) or "")
+    tag("Предмет", TAG.item)
+    tag(def.cursed and "Проклятие" or ({ common = "Обычный", rare = "Редкий", legendary = "Легендарный" })[def.rarity], D.itemColor(info.item.id))
+    line(def.desc)
+    return sp
   end
+
   local card = info.card
-  local t, d = V.tooltipFor(card)
-  if not t then return nil end
-  if (V.disp.st.blind or 0) > 0 and card.kind == "enemy" then
-    t, d = "???", "Ты ослеплён и не видишь, кто это.\n" .. ST_INFO.blind
-  end
+  local k = card.kind
+  local blind = (V.disp.st.blind or 0) > 0
+  if k == "enemy" then
+    local def = G.Enemies.list[card.id]
+    local v = card.v
+    sp.title = def.name
+    tag("Монстр", TAG.monster)
+    if blind then
+      sp.title = "???"
+      tag("Слепота", D.ST_COL.blind)
+      call(P.value, "Сила скрыта: ты ослеплён")
+      line(ST_INFO.blind)
+    else
+      call(P.value, "Сила " .. v .. ": столько заплатишь")
+      if card.zone == "passive" then
+        tag("Мирный", TAG.calm)
+        call(P.pic, "Сам не нападает", "L")
+      else
+        tag("Агрессивный", TAG.monster)
+        call(P.swords, "Бьёт, если пройти мимо")
+        call(P.arrows, ZONE_SHORT[card.zone] or "Бьёт", "L")
+      end
+      if card.status then
+        call(P.corner, "Удар даёт: " .. statusNames[card.status])
+        tag(statusNames[card.status], D.ST_COL[card.status])
+      end
+      line("Наступишь: −" .. v .. " (броня, потом HP), +" .. v .. " трофеев.")
+      if card.zone ~= "passive" then
+        local tr = def.leaves == "puddle" and "ядовитую лужу" or (def.leaves and G.TRACES[def.leaves] and ("«" .. G.TRACES[def.leaves].name .. "»")) or nil
+        line("Обойдёшь: ударит на " .. v .. (tr and (" и оставит " .. tr) or "") .. ".")
+      end
+      if card.status then line(ST_INFO[card.status]) end
+    end
+  elseif k == "boss" then
+    sp.title = card.name
+    tag("Босс", TAG.monster)
+    line("Сила " .. card.v .. ". Обойти нельзя — только шагнуть в него.")
+    for _, b in ipairs(G.Enemies.bosses) do if b.id == card.id and b.desc then line(b.desc) end end
+  elseif k == "shrine" then
+    sp.title = "Портал"
+    tag("Выход", TAG.portal)
+    line("Выход с этажа. Перед переходом — выбор благословения.")
+  elseif k == "trace" then
+    local t = G.TRACES[card.id]
+    sp.title = t.name
+    tag(t.fx and t.fx ~= "trophy" and "Ловушка" or "Останки", t.fx and t.fx ~= "trophy" and TAG.trap or TAG.gray)
+    if t.fx == "dmg" then call(P.value, card.v .. " урона"); line("Наступишь: " .. card.v .. " урона (броня гасит).")
+    elseif t.fx == "trophy" then call(P.value, "+" .. card.v .. " трофей"); line("Трофеи — череп внизу экрана. Тратятся в Сундуке трофеев.")
+    elseif t.fx then call(P.value, statusNames[t.fx] .. " +" .. card.v); tag(statusNames[t.fx], D.ST_COL[t.fx]); line(ST_INFO[t.fx])
+    else line("Пусто. Ничего не даёт.") end
+    line("Остался от монстра, который ударил и ушёл.", { 0.65, 0.62, 0.58 })
+  elseif k == "toxin" then
+    sp.title = "Ядовитая лужа"
+    tag("Ловушка", TAG.trap); tag("Яд", D.ST_COL.poison)
+    call(P.value, "Яд +" .. card.v)
+    line(ST_INFO.poison)
+  elseif k == "potion" then sp.title = "Зелье здоровья"; tag("Припас", TAG.supply); call(P.value, "+" .. card.v .. " HP")
+  elseif k == "heart" then sp.title = "Сердце"; tag("Припас", TAG.supply); call(P.value, "+1 к макс. HP")
+  elseif k == "mana" then
+    sp.title = "Зелье маны"; tag("Припас", TAG.supply); call(P.value, "+" .. card.v .. " маны")
+    line("Мана наполняет кольцо умения справа внизу. Полное — жми.")
+  elseif k == "shield" then
+    sp.title = "Щит"; tag("Припас", TAG.supply); call(P.value, "Броня станет " .. card.v)
+    line("Заменяет текущую броню, а не прибавляется.")
+  elseif k == "gold" then
+    sp.title = "Золото"; tag("Припас", TAG.supply); call(P.value, "+" .. card.v .. " золота")
+    line("Тратится у Торговца.")
+  elseif k == "blade" then
+    sp.title = "Клинок"; tag("Припас", TAG.supply); call(P.value, card.v .. " урона")
+    line("Бьёт всех видимых монстров: слабые умрут.")
+  elseif k == "item" then
+    local def = G.Items.list[card.id]
+    sp.title = def.name
+    tag("Предмет", TAG.item)
+    line(def.desc)
+  elseif k == "chest" then sp.title = "Сундук"; tag("Находка", TAG.find); call(P.pic, "1 из 3 наград", "R")
+  elseif k == "merchant" then sp.title = "Торговец"; tag("Находка", TAG.find); call(P.pic, "Товары за золото", "R")
+  elseif k == "trophy_chest" then sp.title = "Сундук трофеев"; tag("Находка", TAG.find); call(P.pic, "Редкие предметы за трофеи", "R")
+  elseif k == "curse_chest" then
+    sp.title = "Проклятый сундук"; tag("Находка", TAG.find); tag("Проклятие", A.colors.cursed)
+    line("Проклятие + редкий предмет. Или отдай 5 HP и уйди.")
+  else return nil end
+
   -- соседняя клетка: точный итог шага
   if info.r == 1 and G.canMove(s, info.c) then
     local pv = V.previewFor(info.c)
@@ -1156,39 +1257,94 @@ function V.infoText(info)
       if pv.dead then o = "смерть"
       elseif pv.hp < 0 then o = pv.hp .. " HP"
       elseif pv.hp > 0 then o = "+" .. pv.hp .. " HP"
-      else o = "HP не изменится" end
+      else o = "HP без изменений" end
       if pv.armor and pv.armor ~= 0 and not pv.dead then o = o .. ", броня " .. (pv.armor > 0 and "+" or "") .. pv.armor end
-      d = d .. "\n\nШагнёшь сюда — итог хода вместе с ударами монстров: " .. o .. "."
+      sp.step = "Шаг сюда: " .. o
     end
   end
-  return t, d
+  return sp
 end
 
 function V.drawInfo()
   local info = V.info
   if not info then return end
-  local t, d = V.infoText(info)
-  if not t then V.info = nil; return end
-  lg.setColor(0.03, 0.025, 0.04, 0.88)
+  local sp = V.infoSpec(info)
+  if not sp then V.info = nil; return end
+  lg.setColor(0.03, 0.025, 0.04, 0.9)
   lg.rectangle("fill", 0, 0, A.W, A.H)
-  local cy = 250
+  local cx, cy = A.W / 2, 270
+  local wide = info.card and (info.card.kind == "boss" or info.card.kind == "shrine")
+  local sc = wide and 1.05 or 1.55
   if info.hero then
-    local hv = V.hero
-    D.hero({ x = A.W / 2, y = cy, sx = 1.6, sy = 1.6, hp = V.disp.hp, maxHp = V.disp.maxHp, armor = V.disp.armor, st = V.disp.st }, t, V.s.heroId)
+    D.hero({ x = cx, y = cy, sx = sc, sy = sc, hp = V.disp.hp, maxHp = V.disp.maxHp, armor = V.disp.armor, st = V.disp.st }, sp.title, V.s.heroId)
   elseif info.item then
-    D.itemIcon(info.item.id, A.W / 2, cy, 150)
+    D.itemIcon(info.item.id, cx, cy, 150)
   else
-    local wide = info.card.kind == "boss" or info.card.kind == "shrine"
-    local sc = wide and 1.05 or 1.6
-    D.card(info.card, { x = A.W / 2, y = cy, sx = sc, sy = sc, a = 1, blind = (V.disp.st.blind or 0) > 0 })
+    D.card(info.card, { x = cx, y = cy, sx = sc, sy = sc, a = 1, blind = (V.disp.st.blind or 0) > 0 })
   end
-  local y = cy + 190
+  -- выноски: подпись сбоку, тонкая линия к части карты
+  local f = A.fonts.ui16b
+  local cardHalf = (wide and (D.CW * 3 + 2 * D.GAP) or D.CW) * sc / 2
+  local placed = { L = {}, R = {} }
+  table.sort(sp.call, function(a, b) return a.at[2] < b.at[2] end)
+  for _, c in ipairs(sp.call) do
+    local ax, ay = cx + c.at[1] * sc, cy + c.at[2] * sc
+    local colW = cx - cardHalf - 26
+    local _, wrap = f:getWrap(c.text, colW)
+    local th = #wrap * f:getHeight()
+    local ty = ay - th / 2
+    for _, p in ipairs(placed[c.side]) do if ty < p + 6 then ty = p + 6 end end
+    placed[c.side][#placed[c.side] + 1] = ty + th
+    local tx = c.side == "L" and 12 or (cx + cardHalf + 14)
+    local ly = ty + th / 2
+    local ex = c.side == "L" and (12 + colW + 4) or (tx - 4)
+    lg.setColor(1, 0.86, 0.5, 0.85)
+    lg.setLineWidth(1.5)
+    lg.line(ex, ly, ax, ay)
+    lg.circle("fill", ax, ay, 3.5)
+    lg.setFont(f)
+    lg.setColor(0.97, 0.93, 0.85)
+    lg.printf(c.text, tx, ty, colW, c.side == "L" and "right" or "left")
+  end
+  -- название
+  local y = cy + D.CH * (wide and 1.05 or 1.55) / 2 + 22
   lg.setFont(A.fonts.px20)
   lg.setColor(1, 0.85, 0.45)
-  lg.printf(t, 30, y, A.W - 60, "center")
+  lg.printf(sp.title, 20, y, A.W - 40, "center")
+  y = y + 46
+  -- теги: цветные плашки в ряд
+  if #sp.tags > 0 then
+    local tf = A.fonts.ui14
+    lg.setFont(tf)
+    local total = 0
+    for _, t in ipairs(sp.tags) do total = total + tf:getWidth(t[1]) + 24 + 8 end
+    local x = cx - (total - 8) / 2
+    for _, t in ipairs(sp.tags) do
+      local tw = tf:getWidth(t[1]) + 24
+      local c = t[2] or TAG.gray
+      lg.setColor(c[1], c[2], c[3], 0.9)
+      lg.rectangle("fill", x, y, tw, 26, 13, 13)
+      lg.setColor(1, 1, 1)
+      lg.print(t[1], x + 12, y + 13 - tf:getHeight() / 2)
+      x = x + tw + 8
+    end
+    y = y + 42
+  end
+  -- короткие строки
   lg.setFont(A.fonts.ui16b)
-  lg.setColor(0.93, 0.9, 0.84)
-  lg.printf(d, 50, y + 50, A.W - 100, "left")
+  for _, l in ipairs(sp.lines) do
+    local c = l[2] or { 0.93, 0.9, 0.84 }
+    lg.setColor(c[1], c[2], c[3])
+    local _, wrap = A.fonts.ui16b:getWrap(l[1], A.W - 80)
+    lg.printf(l[1], 40, y, A.W - 80, "center")
+    y = y + #wrap * A.fonts.ui16b:getHeight() + 8
+  end
+  if sp.step then
+    y = y + 6
+    lg.setFont(A.fonts.ui22b)
+    lg.setColor(1, 0.8, 0.45)
+    lg.printf(sp.step, 20, y, A.W - 40, "center")
+  end
   lg.setFont(A.fonts.ui14)
   lg.setColor(0.7, 0.66, 0.6, 0.8)
   lg.printf("Нажми, чтобы закрыть", 0, A.H - 60, A.W, "center")

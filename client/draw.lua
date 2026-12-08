@@ -517,7 +517,7 @@ local function labelFor(card)
   elseif k == "shield" then return "Щит"
   elseif k == "heart" then return "Сердце"
   elseif k == "blade" then return "Клинок"
-  elseif k == "shrine" then return "Святилище"
+  elseif k == "shrine" then return "Портал"
   elseif k == "trace" then return G.TRACES[card.id].name end
 end
 
