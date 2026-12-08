@@ -13,5 +13,10 @@ sed "s/__MEM__/$MEM/" web/index.html > "$OUT/index.html"
 # открыть FS для JS (синхронизация сохранений из index.html)
 perl -0pi -e 's/window\.addEventListener\("beforeunload",function\(event\)\{FS\.syncfs\(false/Module.__FS=FS;window.addEventListener("beforeunload",function(event){FS.syncfs(false/' "$OUT/love.js"
 grep -q "Module.__FS=FS" "$OUT/love.js" || { echo "FS patch failed"; exit 1; }
+# версия в адресах: Cloudflare кэширует статику на часы
+V=$(date +%s)
+perl -pi -e "s/src=\"game\.js\"/src=\"game.js?v=$V\"/; s/src=\"love\.js\"/src=\"love.js?v=$V\"/" "$OUT/index.html"
+perl -pi -e "s/REMOTE_PACKAGE_BASE = 'game\.data'/REMOTE_PACKAGE_BASE = 'game.data?v=$V'/" "$OUT/game.js"
+grep -q "game.data?v=$V" "$OUT/game.js" && grep -q "love.js?v=$V" "$OUT/index.html" || { echo "version patch failed"; exit 1; }
 touch "$OUT/.nojekyll"
 echo "built $OUT"; du -sh "$OUT"
