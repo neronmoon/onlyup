@@ -29,12 +29,12 @@ E.list = {
 E.bosses = {
   -- trait: summon (призывает крыс), pierce (половина удара мимо брони), venom (яд при ударе),
   --        grow (+1 каждый ход, пока виден), melt (−1 брони каждый ход, пока виден)
-  { id = "rat_king",   name = "Король упырей",      trait = "summon", desc = "Пока виден, призывает упырей." },
-  { id = "colossus",   name = "Огр-исполин", trait = "pierce", desc = "Половина удара проходит мимо брони." },
-  { id = "brood",      name = "Болотный тролль",      trait = "venom",  desc = "Удар по ней отравляет." },
-  { id = "devourer",   name = "Пожиратель",       trait = "grow",   desc = "Пока виден, растёт каждый ход." },
-  { id = "forgelord",  name = "Повелитель кузни", trait = "melt",   desc = "Пока виден, плавит броню." },
-  { id = "abyss_lord", name = "Владыка Глубин",   trait = "grow",   desc = "Пока виден, растёт каждый ход.", final = true },
+  { id = "rat_king",   name = "Король упырей",      trait = "summon", desc = "Пока виден, призывает упырей" },
+  { id = "colossus",   name = "Огр-исполин", trait = "pierce", desc = "Половина удара проходит сквозь броню" },
+  { id = "brood",      name = "Болотный тролль",      trait = "venom",  desc = "Встреча с ним отравляет" },
+  { id = "devourer",   name = "Пожиратель",       trait = "grow",   desc = "Пока виден, сила растёт каждый ход" },
+  { id = "forgelord",  name = "Повелитель кузни", trait = "melt",   desc = "Пока виден, плавит броню героя" },
+  { id = "abyss_lord", name = "Владыка Глубин",   trait = "grow",   desc = "Пока виден, сила растёт каждый ход", final = true },
 }
 
 -- Типы этажей: своё название, фон (bg — цвета свечения) и свои враги

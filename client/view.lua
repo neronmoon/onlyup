@@ -238,7 +238,7 @@ function H.maxhp(e)
   SND.play("heal", 0.9, 1.25)
   V.disp.maxHp = V.disp.maxHp + e.n
   V.disp.hp = V.disp.hp + e.n
-  FX.float("+" .. e.n .. " макс. HP", V.hero.x, V.hero.y - 90, { 1, 0.5, 0.6 }, "ui16b")
+  FX.float("+" .. e.n .. " к макс. здоровью", V.hero.x, V.hero.y - 90, { 1, 0.5, 0.6 }, "ui16b")
   FX.burst("heal", V.hero.x, V.hero.y, 24, 40)
   wait(0.1)
 end
@@ -1083,7 +1083,7 @@ function V.drawModal()
       local afford = G.canAfford(V.s, o)
       panel(r.x, y, r.w, r.h, a)
       local title, desc, col = "", "", A.colors.text
-      local iconKind
+      local iconKind, bundleLines
       if o.t == "item" then
         local def = G.Items.list[o.id]
         title, desc, col = def.name, def.desc, D.itemColor(o.id)
@@ -1091,13 +1091,18 @@ function V.drawModal()
       elseif o.t == "bundle" then
         local n1 = o.ids[1] and G.Items.list[o.ids[1]].name or "—"
         local n2 = o.ids[2] and G.Items.list[o.ids[2]].name or "—"
-        title, desc, col = "Взять оба", "Проклятие: " .. n1 .. " + " .. n2, A.colors.cursed
+        title, desc, col = "Взять оба", "", A.colors.cursed
         iconKind = "gem"
-      elseif o.t == "pay_hp" then title, desc = "Откупиться", "Потерять " .. o.v .. " HP и уйти"
-      elseif o.t == "potion" and o.label == "full" then title, desc = "Лекарь", "Полностью восстановить HP"
-      elseif o.t == "potion" then title, desc = "Зелье", "+" .. o.v .. " HP"
+        -- что даёт каждый из двух: польза синим, проклятие красным
+        local rare, curse = o.ids[2] and G.Items.list[o.ids[2]], o.ids[1] and G.Items.list[o.ids[1]]
+        bundleLines = {}
+        if rare then bundleLines[#bundleLines + 1] = { rare.name .. ": " .. rare.desc, { 0.5, 0.62, 1 } } end
+        if curse then bundleLines[#bundleLines + 1] = { curse.name .. ": " .. curse.desc, { 0.95, 0.38, 0.32 } } end
+      elseif o.t == "pay_hp" then title, desc = "Откупиться", "−" .. o.v .. " здоровья, без награды"
+      elseif o.t == "potion" and o.label == "full" then title, desc = "Лекарь", "Полное лечение"
+      elseif o.t == "potion" then title, desc = "Зелье", "+" .. o.v .. " к здоровью"
       elseif o.t == "mana" then title, desc = "Зелье маны", "+" .. o.v .. " маны"
-      elseif o.t == "heart" then title, desc = "Сердце", "+1 к макс. HP"
+      elseif o.t == "heart" then title, desc = "Сердце", "+1 к макс. здоровью"
       elseif o.t == "shield" then title, desc = "Щит", "Броня " .. o.v
       elseif o.t == "gold" then title, desc = "Золото", "+" .. o.v .. " золота"
       elseif o.t == "bless" then
@@ -1124,6 +1129,16 @@ function V.drawModal()
       lg.setFont(A.fonts.ui14)
       lg.setColor(A.colors.text[1], A.colors.text[2], A.colors.text[3], a * (afford and 1 or 0.5))
       lg.printf(desc, r.x + 100, y + 46, r.w - 120)
+      if bundleLines then
+        local by = y + 44
+        local bf = A.fonts.ui14
+        for _, bl in ipairs(bundleLines) do
+          lg.setColor(bl[2][1], bl[2][2], bl[2][3], a)
+          lg.printf(bl[1], r.x + 100, by, r.w - 120)
+          local _, wr = bf:getWrap(bl[1], r.w - 120)
+          by = by + #wr * bf:getHeight() + 2
+        end
+      end
       if o.price then
         lg.setFont(A.fonts.ui14)
         if afford then lg.setColor(1, 0.85, 0.4, a) else lg.setColor(1, 0.3, 0.3, a) end
@@ -1382,7 +1397,18 @@ local function drawInventory()
     D.itemIcon(it.id, 52, y + 24, 38)
     lg.setFont(nf)
     lg.setColor(col[1], col[2], col[3])
-    lg.print(def.name .. (it.n > 1 and ("  ×" .. it.n) or ""), 90, y + 2)
+    lg.print(def.name, 90, y + 2)
+    if it.n > 1 then
+      -- количество: значок на иконке и «×N» после имени
+      lg.setColor(0.95, 0.78, 0.4)
+      lg.circle("fill", 70, y + 42, 10)
+      lg.setFont(A.fonts.ui12)
+      lg.setColor(0.1, 0.07, 0.05)
+      lg.printf(tostring(it.n), 60, y + 34, 20, "center")
+      lg.setFont(nf)
+      lg.setColor(0.95, 0.78, 0.4)
+      lg.print("×" .. it.n, 90 + nf:getWidth(def.name) + 10, y + 2)
+    end
     lg.setFont(df)
     lg.setColor(def.cursed and CR_[1] or 0.8, def.cursed and CR_[2] or 0.77, def.cursed and CR_[3] or 0.72)
     lg.printf(def.desc, 90, y + 4 + nf:getHeight(), tw)

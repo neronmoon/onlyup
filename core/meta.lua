@@ -41,37 +41,37 @@ end
 ---------------------------------------------------------------- достижения
 -- check(st, ctx) — st: статистика забега, ctx: { s = state, p = profile, won = bool }
 M.ACH = {
-  { id = "first_blood", name = "Первая кровь", desc = "Убей 10 врагов за забег.", xp = 20, goal = 10,
+  { id = "first_blood", name = "Первая кровь", desc = "10 побед над монстрами за забег", xp = 20, goal = 10,
     prog = function(st) return st.kills end },
-  { id = "slayer", name = "Мясник", desc = "Убей 30 врагов за забег.", xp = 35, goal = 30,
+  { id = "slayer", name = "Мясник", desc = "30 побед над монстрами за забег", xp = 35, goal = 30,
     prog = function(st) return st.kills end },
-  { id = "boss1", name = "Убийца боссов", desc = "Победи босса.", xp = 25, goal = 1,
+  { id = "boss1", name = "Убийца боссов", desc = "Победа над боссом", xp = 25, goal = 1,
     prog = function(st) return st.bosses end },
-  { id = "boss3", name = "Охотник на тиранов", desc = "Победи 3 боссов за забег.", xp = 50, goal = 3,
+  { id = "boss3", name = "Охотник на тиранов", desc = "3 босса за забег", xp = 50, goal = 3,
     prog = function(st) return st.bosses end },
-  { id = "deep3", name = "Грибник", desc = "Дойди до 3-го уровня.", xp = 25, goal = 3,
+  { id = "deep3", name = "Грибник", desc = "3-й этаж", xp = 25, goal = 3,
     prog = function(st, c) return c.s.level.idx end },
-  { id = "deep5", name = "Кузнец", desc = "Дойди до 5-го уровня.", xp = 50, goal = 5,
+  { id = "deep5", name = "Кузнец", desc = "5-й этаж", xp = 50, goal = 5,
     prog = function(st, c) return c.s.level.idx end },
-  { id = "deep7", name = "На краю Бездны", desc = "Дойди до 7-го уровня.", xp = 70, goal = 7,
+  { id = "deep7", name = "На краю Бездны", desc = "7-й этаж", xp = 70, goal = 7,
     prog = function(st, c) return c.s.level.idx end },
-  { id = "win", name = "Покоритель Глубин", desc = "Победи Владыку Глубин.", xp = 150, goal = 1,
+  { id = "win", name = "Покоритель Глубин", desc = "Победа над Владыкой Глубин", xp = 150, goal = 1,
     prog = function(st, c) return c.won and 1 or 0 end },
-  { id = "poison6", name = "Ядовитая кровь", desc = "Набери 6 Яда одновременно.", xp = 25, goal = 6,
+  { id = "poison6", name = "Ядовитая кровь", desc = "6 Яда одновременно", xp = 25, goal = 6,
     prog = function(st) return st.maxPoison end },
-  { id = "rich", name = "Скряга", desc = "Накопи 30 золота.", xp = 30, goal = 30,
+  { id = "rich", name = "Скряга", desc = "30 золота одновременно", xp = 30, goal = 30,
     prog = function(st) return st.maxGold end },
-  { id = "curse2", name = "Проклятый", desc = "Носи 2 проклятия сразу.", xp = 30, goal = 2,
+  { id = "curse2", name = "Проклятый", desc = "2 проклятия одновременно", xp = 30, goal = 2,
     prog = function(st) return st.maxCurses end },
-  { id = "naked", name = "Голыми руками", desc = "Убей босса без брони.", xp = 35, goal = 1,
+  { id = "naked", name = "Голыми руками", desc = "Победа над боссом без брони", xp = 35, goal = 1,
     prog = function(st) return st.nakedBoss end },
-  { id = "caster", name = "Чародей", desc = "Используй умение 6 раз за забег.", xp = 30, goal = 6,
+  { id = "caster", name = "Чародей", desc = "6 умений за забег", xp = 30, goal = 6,
     prog = function(st) return st.powerUses end },
-  { id = "looter", name = "Мародёр", desc = "Открой 5 сундуков за забег.", xp = 25, goal = 5,
+  { id = "looter", name = "Мародёр", desc = "5 сундуков за забег", xp = 25, goal = 5,
     prog = function(st) return st.chests end },
-  { id = "collector", name = "Коллекционер", desc = "Собери 8 разных предметов.", xp = 35, goal = 8,
+  { id = "collector", name = "Коллекционер", desc = "8 разных предметов за забег", xp = 35, goal = 8,
     prog = function(st, c) return #c.s.items end },
-  { id = "asc1", name = "Восхождение", desc = "Победи на Восхождении 1+.", xp = 90, goal = 1,
+  { id = "asc1", name = "Восхождение", desc = "Победа на Восхождении 1+", xp = 90, goal = 1,
     prog = function(st, c) return (c.won and (c.s.asc or 0) >= 1) and 1 or 0 end },
 }
 M.ACH_BY_ID = {}
@@ -80,13 +80,13 @@ for _, a in ipairs(M.ACH) do M.ACH_BY_ID[a.id] = a end
 ---------------------------------------------------------------- ежедневные задания
 -- Прогресс копится в течение дня по всем забегам.
 M.QUESTS = {
-  { id = "q_kills", desc = "Убей %d врагов", goal = 25, stat = "kills" },
-  { id = "q_bosses", desc = "Победи %d боссов", goal = 3, stat = "bosses" },
-  { id = "q_gold", desc = "Собери %d золота", goal = 40, stat = "goldTotal" },
-  { id = "q_power", desc = "Используй умение %d раз", goal = 6, stat = "powerUses" },
-  { id = "q_chests", desc = "Открой %d сундуков", goal = 5, stat = "chests" },
-  { id = "q_potions", desc = "Выпей %d зелий", goal = 6, stat = "potions" },
-  { id = "q_steps", desc = "Сделай %d шагов", goal = 80, stat = "steps" },
+  { id = "q_kills", desc = "Побед над монстрами: %d", goal = 25, stat = "kills" },
+  { id = "q_bosses", desc = "Побед над боссами: %d", goal = 3, stat = "bosses" },
+  { id = "q_gold", desc = "Собрано золота: %d", goal = 40, stat = "goldTotal" },
+  { id = "q_power", desc = "Применений умения: %d", goal = 6, stat = "powerUses" },
+  { id = "q_chests", desc = "Открыто сундуков: %d", goal = 5, stat = "chests" },
+  { id = "q_potions", desc = "Выпито зелий: %d", goal = 6, stat = "potions" },
+  { id = "q_steps", desc = "Шагов: %d", goal = 80, stat = "steps" },
 }
 M.QUEST_XP = 60
 
@@ -113,11 +113,11 @@ end
 
 ---------------------------------------------------------------- пепел: постоянные улучшения
 M.UPGRADES = {
-  { id = "vit", name = "Стойкость", desc = "+1 к макс. HP", costs = { 3, 5, 8, 12, 17 } },
-  { id = "armor", name = "Латы", desc = "+1 броня на старте", costs = { 4, 9, 15 } },
-  { id = "mana", name = "Запас маны", desc = "+1 мана на старте", costs = { 3, 6, 10 } },
+  { id = "vit", name = "Стойкость", desc = "+1 к макс. здоровью", costs = { 3, 5, 8, 12, 17 } },
+  { id = "armor", name = "Латы", desc = "+1 к броне на старте", costs = { 4, 9, 15 } },
+  { id = "mana", name = "Запас маны", desc = "+1 к мане на старте", costs = { 3, 6, 10 } },
   { id = "gold", name = "Кошель", desc = "+5 золота на старте", costs = { 2, 4, 7 } },
-  { id = "potion", name = "Травник", desc = "Зелья лечат на 1 больше", costs = { 6, 14 } },
+  { id = "potion", name = "Травник", desc = "Зелья здоровья: +1 к лечению", costs = { 6, 14 } },
   { id = "choice", name = "Щедрость", desc = "+1 вариант награды за босса", costs = { 18 } },
 }
 M.UPG_BY_ID = {}

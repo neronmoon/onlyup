@@ -277,14 +277,14 @@ end
 ---------------------------------------------------------------- Восхождение
 -- Каждая ступень добавляет одно правило; ступени накопительные.
 G.ASCENSION = {
-  { name = "Боссы +2", desc = "Все боссы сильнее на 2." },
-  { name = "Цены +25%", desc = "Торговец и сундуки трофеев дороже." },
-  { name = "Хрупкость", desc = "Старт с −2 макс. HP." },
-  { name = "Элита", desc = "Усиленные враги встречаются вдвое чаще." },
-  { name = "Горькие зелья", desc = "Зелья лечат на 1 меньше." },
-  { name = "Проклятый род", desc = "Старт с проклятием «Ржавая цепь»." },
-  { name = "Злые глубины", desc = "С 4-го уровня враги +1." },
-  { name = "Владыка в ярости", desc = "Финальный босс +5." },
+  { name = "Боссы +2", desc = "Все боссы +2 к силе" },
+  { name = "Цены +25%", desc = "Торговец и сундуки трофеев дороже" },
+  { name = "Хрупкость", desc = "Макс. здоровье −2 на старте" },
+  { name = "Элита", desc = "Усиленные монстры встречаются вдвое чаще" },
+  { name = "Горькие зелья", desc = "Зелья здоровья: −1 к лечению" },
+  { name = "Проклятый род", desc = "Проклятие «Ржавая цепь» на старте" },
+  { name = "Злые глубины", desc = "С 4-го этажа монстры +1 к силе" },
+  { name = "Владыка в ярости", desc = "Финальный босс +5 к силе" },
 }
 function G.asc(s, n) return (s.asc or 0) >= n end
 function G.price(s, p) return G.asc(s, 2) and math.ceil(p * 1.25) or p end
@@ -313,13 +313,13 @@ end
 
 -- благословения святилища (на забег)
 G.BLESS = {
-  vigor = { name = "Кровь титана", desc = "+3 к макс. HP и полное лечение", icon = "ui_heart_full" },
-  temper = { name = "Закалка", desc = "Щиты дают +1 брони. Сейчас +3 брони", icon = "px_shield", mods = { shieldBonus = 1 } },
+  vigor = { name = "Кровь титана", desc = "+3 к макс. здоровью и полное лечение", icon = "ui_heart_full" },
+  temper = { name = "Закалка", desc = "Щиты: +1 к броне. Сразу +3 к броне", icon = "px_shield", mods = { shieldBonus = 1 } },
   alchemy = { name = "Алхимия", desc = "Зелья лечат на 2 больше", icon = "flask_big_red", mods = { potionBonus = 2 } },
-  greed = { name = "Алчность", desc = "Золото с карт +2. Сейчас +10 золота", icon = "coin", mods = { goldBonus = 2 } },
-  focus = { name = "Ясность", desc = "Зелья маны +1. Сейчас +3 маны", icon = "flask_big_blue", mods = { manaBonus = 1 } },
+  greed = { name = "Алчность", desc = "Золото с карт: +2. Сразу +10 золота", icon = "coin", mods = { goldBonus = 2 } },
+  focus = { name = "Ясность", desc = "Зелья маны: +1 маны. Сразу +3 маны", icon = "flask_big_blue", mods = { manaBonus = 1 } },
   edge = { name = "Острый клинок", desc = "Клинки бьют на 2 сильнее", icon = "weapon_knight_sword", mods = { bladeBonus = 2 } },
-  hearty = { name = "Живучесть", desc = "Сердца дают +1. Сейчас +1 к макс. HP", icon = "ui_heart_full", mods = { heartBonus = 1 } },
+  hearty = { name = "Живучесть", desc = "Сердца: ещё +1. Сразу +1 к макс. здоровью", icon = "ui_heart_full", mods = { heartBonus = 1 } },
   relic = { name = "Реликвия", desc = "", icon = nil },
 }
 G.BLESS_ORDER = { "vigor", "temper", "alchemy", "greed", "focus", "edge", "hearty", "relic" }
@@ -393,13 +393,13 @@ end
 -- Следы: что остаётся на месте врага, который ударил и ушёл.
 -- fx: dmg (урон, броня гасит), poison/blind/powerless (статус), trophy (+трофеи), nil — пусто
 G.TRACES = {
-  bones  = { name = "Кости",        fx = "trophy",    v = 1, desc = "Останки. Наступи: +1 трофей." },
-  spores = { name = "Споры",        fx = "poison",    v = 2, desc = "Наступи: Яд +2." },
-  fog    = { name = "Чумной туман", fx = "blind",     v = 2, desc = "Наступи: Слепота +2." },
-  trap   = { name = "Капкан",       fx = "dmg",       v = 2, desc = "Наступи: 2 урона (броня гасит)." },
-  fire   = { name = "Пламя",        fx = "dmg",       v = 3, desc = "Наступи: 3 урона (броня гасит)." },
-  seal   = { name = "Печать",       fx = "powerless", v = 2, desc = "Наступи: Бессилие +2." },
-  rubble = { name = "Обломки",      v = 0, desc = "Сломанное копьё. Ничего не даёт." },
+  bones  = { name = "Кости",        fx = "trophy",    v = 1, desc = "+1 трофей" },
+  spores = { name = "Споры",        fx = "poison",    v = 2, desc = "Яд +2" },
+  fog    = { name = "Чумной туман", fx = "blind",     v = 2, desc = "Слепота +2" },
+  trap   = { name = "Капкан",       fx = "dmg",       v = 2, desc = "2 урона" },
+  fire   = { name = "Пламя",        fx = "dmg",       v = 3, desc = "3 урона" },
+  seal   = { name = "Печать",       fx = "powerless", v = 2, desc = "Бессилие +2" },
+  rubble = { name = "Обломки",      v = 0, desc = "Ничего не даёт" },
 }
 function G.traceFor(s, card)
   local def = Enemies.list[card.id]
@@ -690,6 +690,7 @@ local function openChoice(s, kind, after)
   s.pending = { kind = kind, options = options, canSkip = canSkip, after = after }
   emit(s, { t = "choice", kind = kind })
 end
+G.openChoice = openChoice
 
 local function applyOption(s, o)
   if o.t == "potion" then G.heal(s, o.v - (G.asc(s, 5) and o.v < 99 and 1 or 0), "chest")

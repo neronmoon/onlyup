@@ -43,6 +43,7 @@ local function parseArgs(args)
     elseif a == "--sndbench" then o.sndbench = true
     elseif a == "--pathshot" then o.pathshot = args[i + 1]; i = i + 1
     elseif a == "--info" then o.info = args[i + 1]; i = i + 1
+    elseif a == "--choice" then o.choice = args[i + 1]; i = i + 1
     end
     i = i + 1
   end
@@ -311,6 +312,13 @@ function love.update(dt)
   SND.update(dt)
   if app.scene ~= "run" then SND.music("menu") end
   if app.drag then V.hero.rot = V.hero.rot * (1 - math.min(1, dt * 8)) end
+  -- --choice <kind>: шагнуть на сундук этого типа (для скриншотов выбора)
+  if app.opts.choice and not app.choiceDone and app.scene == "run" and app.state and not app.state.pending and not V.busy() then
+    app.choiceDone = true
+    local s = app.state
+    G.openChoice(s, app.opts.choice)
+    app.dirty = true
+  end
   -- --info hero|item|<kind>: держать открытым экран описания (для скриншотов)
   if app.opts.info and app.scene == "run" and app.state and not app.state.over then
     local w = app.opts.info
@@ -376,7 +384,7 @@ function love.update(dt)
   if app.scene == "run" then
     V.update(dt)
     local s = app.state
-    if (app.opts.bot or app.opts.shots) and not V.busy() then
+    if (app.opts.bot or app.opts.shots) and not V.busy() and not app.choiceDone then
       app.botTimer = app.botTimer + dt
       if app.botTimer > 0.25 then
         app.botTimer = 0
