@@ -1022,6 +1022,7 @@ function V.drawBoard()
   V.hero.run = V.dragging
   V.hero.hp, V.hero.maxHp, V.hero.armor = V.disp.hp, V.disp.maxHp, V.disp.armor
   V.hero.st = V.disp.st
+  V.hero.mana, V.hero.cost = V.disp.mana, G.powerCost(s)
   D.hero(V.hero, G.Heroes.list[s.heroId].name, s.heroId)
 end
 

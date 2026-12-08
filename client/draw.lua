@@ -236,12 +236,47 @@ local function newFaceCanvas(w, h)
   return cv
 end
 
+-- лёгкая фактура бумаги: мягкие пятна светлее/темнее и волокна (края не пачкаем — грязь у края значит удар).
+-- Одна текстура на размер карты и вариант, обрезана по скруглённому краю.
+local texCache = {}
+local function paperTexture(w, h, variant)
+  local key = w .. "x" .. h .. ":" .. variant
+  if texCache[key] then return texCache[key] end
+  local S = 2
+  local W, H = math.floor(w * S), math.floor(h * S)
+  local id = love.image.newImageData(W, H)
+  local N = love.math.noise
+  local ox, oy = variant * 31.7, variant * 17.3
+  local r = 8 * S
+  for y = 0, H - 1 do
+    for x = 0, W - 1 do
+      -- скруглённый угол: за ним прозрачно
+      local cx = x < r and r - x or (x > W - 1 - r and x - (W - 1 - r) or 0)
+      local cy = y < r and r - y or (y > H - 1 - r and y - (H - 1 - r) or 0)
+      local a, c = 0, 1
+      if cx * cx + cy * cy <= r * r then
+        local n = 0.5 * N(x / (26 * S) + ox, y / (26 * S) + oy) + 0.3 * N(x / (8 * S) - ox, y / (8 * S) + oy)
+          + 0.2 * N(x / (1.6 * S) + ox, y / (5 * S) - oy) -- вытянуто по вертикали: волокна
+        local d = (n - 0.5) * 2
+        if d > 0 then c, a = 1, d * 0.09 else c, a = 0, -d * 0.07 end
+      end
+      if c == 1 then id:setPixel(x, y, 1, 0.98, 0.92, a) else id:setPixel(x, y, 0.3, 0.22, 0.14, a) end
+    end
+  end
+  local img = lg.newImage(id)
+  img:setFilter("linear", "linear")
+  texCache[key] = img
+  return img
+end
+
 local function paper(w, h, seed, pc, dark)
   pc = pc or PAPER
   lg.setColor(0.3 * (dark and 0.5 or 1), 0.24 * (dark and 0.5 or 1), 0.19 * (dark and 0.5 or 1))
   roundRect("fill", 0, 0, w, h, 9)
   lg.setColor(pc)
   roundRect("fill", 1, 1, w - 2, h - 2, 8)
+  lg.setColor(1, 1, 1, dark and 0.6 or 1)
+  lg.draw(paperTexture(w - 2, h - 2, seed % 3), 1, 1, 0, 0.5, 0.5)
   -- зерно и лёгкая потёртость к краям
   local rng = love.math.newRandomGenerator(seed)
   for _ = 1, math.floor(w * h / 30) do
@@ -725,7 +760,7 @@ function D.hero(o, heroName, heroId)
   if (o.flash or 0) > 0.15 and S.has(base .. "_hit") then name = base .. "_hit"
   elseif o.run and S.has(base .. "_run") then name = base .. "_run" end
   -- без подписи имени: герой по центру карты под строкой здоровья
-  local top, bottom = fy + TOP + 4, h / 2 - 10
+  local top, bottom = fy + TOP + 4, h / 2 - (o.cost and 20 or 10)
   local hsc = S.fit(base, w - 30, bottom - top, 3, 5)
   local ground = math.floor(top + (bottom - top + S.defs[base].bh * hsc) / 2 + 0.5)
   lg.setColor(0.35, 0.25, 0.15, 0.25)
@@ -759,6 +794,29 @@ function D.hero(o, heroName, heroId)
     suit("shield", w / 2 - 16, fy + TOP / 2 + 2, 1, 14)
   else
     pip(w / 2 - 15, fy + TOP / 2 + 2, pc, 1)
+  end
+  -- мана: ряд делений внизу карты по цене умения; лишняя мана — «+N» справа
+  if o.cost and o.cost > 0 then
+    local n, m = o.cost, o.mana or 0
+    local gap = 3
+    local segW = math.min(24, (w - 40 - gap * (n - 1)) / n)
+    local tot = segW * n + gap * (n - 1)
+    local x0, y0 = -tot / 2, h / 2 - 15
+    local full = m >= n
+    for i = 1, n do
+      local x = x0 + (i - 1) * (segW + gap)
+      lg.setColor(0.3, 0.26, 0.2, 0.22)
+      lg.rectangle("fill", x, y0, segW, 7, 3.5, 3.5)
+      if i <= m then
+        if full then lg.setColor(0.32, 0.55, 1, 0.75 + 0.25 * math.sin(t * 5)) else lg.setColor(0.22, 0.4, 0.82) end
+        lg.rectangle("fill", x, y0, segW, 7, 3.5, 3.5)
+      end
+    end
+    if m > n then
+      lg.setFont(A.fonts.ui12)
+      lg.setColor(0.22, 0.4, 0.82)
+      lg.print("+" .. (m - n), x0 + tot + 5, y0 + 3 - A.fonts.ui12:getHeight() / 2)
+    end
   end
   -- статусы прямо на карте: оттенок + значки с числом у левого края
   local st = o.st or {}
