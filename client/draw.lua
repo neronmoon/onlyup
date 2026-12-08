@@ -200,13 +200,13 @@ local INK_RED = { 0.64, 0.14, 0.12 }
 -- Категории карт: свой цвет бумаги и подпись в углу, чтобы тип читался сразу.
 -- dark — тёмная бумага, на ней светлые числа и подписи.
 local CATS = {
-  monster = { paper = { 0.95, 0.93, 0.89 }, ink = INK, label = "МОНСТР" },
+  monster = { paper = { 0.95, 0.93, 0.89 }, ink = INK },
   supply  = { paper = { 0.72, 0.8, 0.87 }, ink = INK },
-  item    = { paper = { 0.95, 0.83, 0.52 }, ink = INK, label = "ПРЕДМЕТ" },
-  find    = { paper = { 0.45, 0.32, 0.22 }, ink = { 0.97, 0.9, 0.78 }, dark = true, label = "НАХОДКА" },
-  hazard  = { paper = { 0.22, 0.29, 0.16 }, ink = { 0.9, 0.96, 0.78 }, dark = true, label = "ЛОВУШКА" },
-  remains = { paper = { 0.66, 0.64, 0.6 }, ink = INK, label = "ОСТАНКИ" },
-  portal  = { paper = { 0.22, 0.15, 0.3 }, ink = { 0.98, 0.9, 0.98 }, dark = true, label = "ПОРТАЛ" },
+  item    = { paper = { 0.95, 0.83, 0.52 }, ink = INK },
+  find    = { paper = { 0.45, 0.32, 0.22 }, ink = { 0.97, 0.9, 0.78 }, dark = true },
+  hazard  = { paper = { 0.22, 0.29, 0.16 }, ink = { 0.9, 0.96, 0.78 }, dark = true },
+  remains = { paper = { 0.66, 0.64, 0.6 }, ink = INK },
+  portal  = { paper = { 0.22, 0.15, 0.3 }, ink = { 0.98, 0.9, 0.98 }, dark = true },
 }
 D.CATS = CATS
 local SUPPLY = { potion = true, mana = true, shield = true, gold = true, heart = true, blade = true }
@@ -644,20 +644,13 @@ function D.card(card, o)
       suit(sk, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16, over)
     end
   end
-  corners(w, h, cat.dark and cat.ink or col, a, vt ~= nil, cat.label ~= nil)
-  -- подпись категории в правом верхнем углу
-  if cat.label then
-    local f = A.fonts.px8
-    lg.setFont(f)
-    lg.setColor(cat.ink[1], cat.ink[2], cat.ink[3], 0.7 * a)
-    lg.printf(cat.label, w / 2 - 110, fy + TOP / 2 + 2 - f:getHeight() / 2, 100, "right")
-  end
+  corners(w, h, cat.dark and cat.ink or col, a, vt ~= nil, hasStatus)
   if hasStatus then
     -- кружок с иконкой: «при ударе накладывает»
     local sc = ST_COL[hasStatus] or { 0.5, 0.5, 0.5 }
     lg.setColor(sc[1], sc[2], sc[3], a)
-    lg.circle("fill", w / 2 - 17, fy + TOP + 14, 10)
-    statusIcon(hasStatus, w / 2 - 17, fy + TOP + 14, 6, a)
+    lg.circle("fill", w / 2 - 17, fy + TOP / 2 + 2, 10)
+    statusIcon(hasStatus, w / 2 - 17, fy + TOP / 2 + 2, 6, a)
   end
   local label = labelFor(card)
   if label then cardLabel(label, w, h, a, cat.ink) end
