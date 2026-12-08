@@ -541,7 +541,17 @@ end
 
 local function inRect(x, y, r) return r and x >= r[1] and x <= r[1] + r[3] and y >= r[2] and y <= r[2] + r[4] end
 
+-- На телефоне браузер после касания присылает ещё и «мышиные» события той же точки:
+-- одно касание пришло бы дважды (открыть описание и тут же закрыть). Пока недавно было
+-- касание, события настоящей мыши пропускаем.
+local function ghost(istouch)
+  local now = love.timer.getTime()
+  if istouch then app.lastTouch = now; return false end
+  return app.lastTouch ~= nil and now - app.lastTouch < 1.0
+end
+
 function love.mousemoved(x, y, dx, dy, istouch)
+  if ghost(istouch) then return end
   local vx, vy = toVirtual(x, y)
   app.mx, app.my = vx, vy
   if app.scene == "menu" then MU.moveMenu(vx, vy) end
@@ -556,6 +566,7 @@ function love.mousemoved(x, y, dx, dy, istouch)
 end
 
 function love.mousepressed(x, y, button, istouch)
+  if ghost(istouch) then return end
   local vx, vy = toVirtual(x, y)
   app.mx, app.my = vx, vy
   app.dirty = true
@@ -589,7 +600,11 @@ function love.mousepressed(x, y, button, istouch)
     return
   end
   -- экран описания карты закрывается любым нажатием
-  if V.info then V.info = nil; return end
+  if V.info then
+    -- защита от двойного события одного касания
+    if love.timer.getTime() - (V.infoT or 0) > 0.3 then V.info = nil end
+    return
+  end
   if inRect(vx, vy, V.menuBtn) and not app.drag then app.scene = "menu"; return end
   if V.busy() then V.speed = 3; return end
   if s.pending then
@@ -611,9 +626,9 @@ function love.mousepressed(x, y, button, istouch)
   end
   -- нажатие на карту или предмет — экран с описанием
   local it = V.itemAt(vx, vy)
-  if it then V.info = { item = it.it }; return end
+  if it then V.info = { item = it.it }; V.infoT = love.timer.getTime(); return end
   local card, r, c = V.cardAt(vx, vy)
-  if card and card.kind ~= "path" and card.kind ~= "none" then V.info = { card = card, r = r, c = c } end
+  if card and card.kind ~= "path" and card.kind ~= "none" then V.info = { card = card, r = r, c = c }; V.infoT = love.timer.getTime() end
 end
 
 local function endDrag(vx, vy)
@@ -634,12 +649,13 @@ local function endDrag(vx, vy)
   else
     -- мимо: пружиной назад; просто нажал на героя — рассказ о нём
     T.to(V.hero, 0.35, { x = V.heroX(), y = V.rowY(0) }, "outElastic")
-    if tap and not app.state.pending and not app.state.over then V.info = { hero = true } end
+    if tap and not app.state.pending and not app.state.over then V.info = { hero = true }; V.infoT = love.timer.getTime() end
   end
   app.dirty = true
 end
 
 function love.mousereleased(x, y, button, istouch)
+  if ghost(istouch) then return end
   local vx, vy = toVirtual(x, y)
   if app.scene == "menu" then
     if MU.releaseMenu(vx, vy) then SND.play("click", 0.6, 1.2); PL.haptic("select") end
