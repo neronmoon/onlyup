@@ -111,9 +111,13 @@ function MU.update(dt)
   end
   if #MU.toasts > 0 then app.dirty = true end
   if MU.rw then MU.updateRewards(dt) end
+  if app.carX and app.heroIdx then
+    local d = app.heroIdx - app.carX
+    if math.abs(d) > 0.001 then app.carX = app.carX + d * math.min(1, dt * 12); app.dirty = true else app.carX = app.heroIdx end
+  end
 end
 
-function MU.animating() return #MU.toasts > 0 or (MU.rw and not MU.rw.done) end
+function MU.animating() return #MU.toasts > 0 or (MU.rw and not MU.rw.done) or app.swipe ~= nil or (app.carX and math.abs(app.carX - app.heroIdx) > 0.001) end
 
 function MU.drawToasts()
   for i, t in ipairs(MU.toasts) do
@@ -165,22 +169,63 @@ function MU.drawMenu()
   lg.printf(nr and ("Ур. " .. nl .. ": " .. (rewardInfo(nr))) or "Путь славы пройден!", 0, by + 22, A.W, "center")
   app.profileRect = { x0, by - 6, lw + 16 + bw, 46 }
 
-  -- выбранный герой как картинка хаба
+  -- выбор героя: карусель, листается свайпом (или ‹ ›, или тапом по соседу)
+  local n = #app.heroes
+  app.carX = app.carX or app.heroIdx
+  local pos = app.carX - (app.swipe and app.swipe.dx or 0) / 300
+  local hy = 372
+  for i, hid in ipairs(app.heroes) do
+    local off = i - pos
+    if math.abs(off) < 1.6 then
+      local op = M.heroUnlocked(p, hid) or app.allOpen
+      local cx = A.W / 2 + off * 210
+      local k = math.max(0, 1 - math.abs(off) * 0.55)
+      local base = D.S.hero[hid] or "knight_m"
+      lg.setColor(0, 0, 0, 0.35 * k)
+      lg.ellipse("fill", cx, hy, 40 * k + 10, 8)
+      if op then lg.setColor(1, 1, 1, 0.35 + 0.65 * k) else lg.setColor(0.08, 0.07, 0.1, 1) end
+      D.S.draw(base, cx, hy, { scale = D.S.fit(base, 150, 60 + 130 * k, 2, 10), t = math.abs(off) < 0.5 and t or 0, fps = 7 })
+      if not op then D.icon("px_lock", cx, hy - 50 * k - 20, 26 + 10 * k) end
+    end
+  end
+  lg.setFont(A.fonts.ui22b); lg.setColor(1, 0.85, 0.5, 0.8)
+  if app.heroIdx > 1 then lg.printf("‹", 0, hy - 110, 50, "center") end
+  if app.heroIdx < n then lg.printf("›", A.W - 50, hy - 110, 50, "center") end
+  app.carPrev = { 0, hy - 200, 120, 220 }
+  app.carNext = { A.W - 120, hy - 200, 120, 220 }
+  for i = 1, n do
+    if i == app.heroIdx then lg.setColor(1, 0.8, 0.35) else lg.setColor(0.3, 0.26, 0.32) end
+    lg.circle("fill", A.W / 2 + (i - (n + 1) / 2) * 16, hy + 22, 3.5)
+  end
   local id = app.heroes[app.heroIdx]
-  local base = D.S.hero[id] or "knight_m"
-  local hy = 470
-  lg.setColor(0, 0, 0, 0.35)
-  lg.ellipse("fill", A.W / 2, hy, 46, 9)
-  lg.setColor(1, 1, 1)
-  D.S.draw(base, A.W / 2, hy, { scale = D.S.fit(base, 160, 190, 4, 10), t = t, fps = 7 })
-  lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
-  lg.printf("Рекорд в башне: этаж " .. math.max(1, p.bestLevel) .. "   ·   в бесконечной: этаж " .. math.max(1, p.bestEndless or 0), 0, hy + 30, A.W, "center")
+  local hd = G.Heroes.list[id]
+  local open = M.heroUnlocked(p, id) or app.allOpen
+  textC(hd.name, 0, hy + 38, A.W, A.fonts.ui22b, open and { 1, 0.9, 0.7 } or { 0.6, 0.55, 0.6 })
+  if not open then
+    lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
+    lg.printf("Откроется на " .. (M.heroUnlockLevel(id) or "?") .. "-м уровне профиля. Уровень растёт от Славы, а Слава — от каждого забега.", 50, hy + 76, A.W - 100, "center")
+  else
+    lg.setFont(A.fonts.ui14); lg.setColor(A.colors.text)
+    lg.printf(hd.about or "", 44, hy + 74, A.W - 88, "center")
+    lg.setFont(A.fonts.ui16b); lg.setColor(1, 0.85, 0.6)
+    lg.printf("Здоровье " .. hd.hp .. "  ·  Броня " .. hd.armor, 0, hy + 124, A.W, "center")
+    for k, itId in ipairs(hd.items) do
+      local def = G.Items.list[itId]
+      local y = hy + 154 + (k - 1) * 44
+      D.itemIcon(itId, 64, y + 18, 30)
+      lg.setFont(A.fonts.ui14); lg.setColor(D.itemColor(itId))
+      lg.print(def.name, 90, y + 0)
+      lg.setColor(A.colors.dim)
+      lg.print(def.desc, 90, y + 18)
+    end
+  end
 
   app.continueRect = nil
   if app.hasRun then
-    app.continueRect = cta(60, 650, A.W - 120, 52, "Продолжить", { 0.24, 0.42, 0.32 }, A.fonts.px14)
+    app.continueRect = cta(60, 632, A.W - 120, 48, "Продолжить забег", { 0.24, 0.42, 0.32 }, A.fonts.px14)
   end
-  app.startRect = cta(60, 716, A.W - 120, 70, "Новый забег", nil, A.fonts.px20, true)
+  app.startRect = cta(60, 692, A.W - 120, 64, open and ("Играть: " .. hd.name) or "Герой закрыт", nil, A.fonts.px20, open)
+  if not open then app.startRect = nil end
   -- нижние ссылки текстом
   local nDone = 0
   for _ in pairs(p.ach) do nDone = nDone + 1 end
@@ -188,14 +233,14 @@ function MU.drawMenu()
   local qDone = 0
   if d then for _, q in ipairs(d.quests) do if q.done then qDone = qDone + 1 end end end
   local lw2 = (A.W - 60) / 2
-  textC("Путь славы  " .. qDone .. "/3", 30, 822, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
-  textC("Достижения  " .. nDone .. "/" .. #M.ACH, 30 + lw2, 822, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
-  app.pathRect = { 30, 810, lw2, 44 }
-  app.achRect = { 30 + lw2, 810, lw2, 44 }
+  textC("Путь славы  " .. qDone .. "/3", 30, 790, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
+  textC("Достижения  " .. nDone .. "/" .. #M.ACH, 30 + lw2, 790, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
+  app.pathRect = { 30, 778, lw2, 44 }
+  app.achRect = { 30 + lw2, 778, lw2, 44 }
   if qDone < 3 then
     local tw = A.fonts.ui16b:getWidth("Путь славы  " .. qDone .. "/3")
     lg.setColor(0.95, 0.25, 0.2)
-    lg.circle("fill", 30 + lw2 / 2 + tw / 2 + 9, 826, 4)
+    lg.circle("fill", 30 + lw2 / 2 + tw / 2 + 9, 794, 4)
   end
   -- улучшения за пепел
   local ul = "Улучшения  " .. (p.ash or 0)
@@ -203,38 +248,61 @@ function MU.drawMenu()
   local ulw = A.fonts.ui16b:getWidth(ul)
   local ux = (A.W - ulw - 22) / 2
   lg.setColor(1, 0.72, 0.42)
-  lg.print(ul, ux, 862)
-  D.ember(ux + ulw + 14, 873, 8)
+  lg.print(ul, ux, 838)
+  D.ember(ux + ulw + 14, 849, 8)
   local canBuy = false
   for _, u in ipairs(M.UPGRADES) do local c = M.upgCost(p, u.id); if c and c <= (p.ash or 0) then canBuy = true end end
-  if canBuy then lg.setColor(0.95, 0.25, 0.2); lg.circle("fill", ux + ulw + 30, 866, 4) end
-  app.upgRect = { ux - 20, 852, ulw + 60, 40 }
+  if canBuy then lg.setColor(0.95, 0.25, 0.2); lg.circle("fill", ux + ulw + 30, 842, 4) end
+  app.upgRect = { ux - 20, 828, ulw + 60, 40 }
   lg.setFont(A.fonts.ui12)
   lg.setColor(A.colors.dim)
-  lg.printf("Забегов " .. p.runs .. " · Побед " .. p.wins .. " · Рекорд " .. p.bestScore, 0, 910, A.W, "center")
+  lg.printf("Рекорд этажа: башня " .. math.max(1, p.bestLevel) .. " · бесконечная " .. math.max(1, p.bestEndless or 0) .. "  ·  забегов " .. p.runs, 0, 896, A.W, "center")
 end
 
 function MU.pressMenu(vx, vy)
   if inRect(vx, vy, app.soundRect) then return "sound" end
   if inRect(vx, vy, app.continueRect) then return "continue" end
   if inRect(vx, vy, app.startRect) then app.scene = "setup"; app.setupStep = 1; return end
+  -- карусель: начало свайпа (тап по краю — соседний герой, решается на отпускании)
+  if vy > 160 and vy < 600 then app.swipe = { x0 = vx, y0 = vy, dx = 0 } end
   if inRect(vx, vy, app.upgRect) then app.scene = "upg"; return end
   if inRect(vx, vy, app.pathRect) or inRect(vx, vy, app.profileRect) then app.scene = "path"; return end
   if inRect(vx, vy, app.achRect) then app.scene = "ach"; return end
 end
 
----------------------------------------------------------------- новый забег: герой -> умение -> режим
+function MU.moveMenu(vx, vy)
+  if app.swipe then app.swipe.dx = vx - app.swipe.x0 end
+end
+function MU.releaseMenu(vx, vy)
+  local sw = app.swipe
+  if not sw then return end
+  app.swipe = nil
+  local n = #app.heroes
+  local dx = vx - sw.x0
+  local before = app.heroIdx
+  -- продолжить с текущей точки карусели, чтобы не дёргалось
+  app.carX = app.carX - dx / 300
+  if dx < -50 then app.heroIdx = math.min(n, app.heroIdx + 1)
+  elseif dx > 50 then app.heroIdx = math.max(1, app.heroIdx - 1)
+  elseif math.abs(dx) < 10 then
+    if inRect(vx, vy, app.carPrev) then app.heroIdx = math.max(1, app.heroIdx - 1)
+    elseif inRect(vx, vy, app.carNext) then app.heroIdx = math.min(n, app.heroIdx + 1) end
+  end
+  return app.heroIdx ~= before
+end
+
+---------------------------------------------------------------- новый забег: умение -> режим
 local function setupHeader(step, title, hint)
   lg.setFont(A.fonts.ui16b)
   lg.setColor(0.85, 0.8, 0.9)
   lg.print("‹  Назад", 24, 28)
   app.setupBack = { 10, 14, 120, 48 }
   lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
-  lg.printf("Шаг " .. step .. " из 3", 0, 32, A.W - 24, "right")
+  lg.printf("Шаг " .. step .. " из 2", 0, 32, A.W - 24, "right")
   -- точки шагов
-  for i = 1, 3 do
+  for i = 1, 2 do
     if i <= step then lg.setColor(1, 0.8, 0.35) else lg.setColor(0.3, 0.26, 0.32) end
-    lg.circle("fill", A.W / 2 + (i - 2) * 18, 40, 4)
+    lg.circle("fill", A.W / 2 + (i - 1.5) * 18, 40, 4)
   end
   textC(title, 0, 72, A.W, A.fonts.px28, { 0.98, 0.84, 0.55 })
   lg.setFont(A.fonts.ui14); lg.setColor(A.colors.text)
@@ -260,52 +328,7 @@ function MU.drawSetup()
   local open = M.heroUnlocked(p, id) or app.allOpen
   app.setupRects = {}
   if step == 1 then
-    setupHeader(1, "Герой", "Герой определяет здоровье, стартовые предметы и набор умений. Нажми на фигурку, чтобы выбрать.")
-    local n = #app.heroes
-    local step2 = 140
-    local hy = 330
-    for i, hid in ipairs(app.heroes) do
-      local op = M.heroUnlocked(p, hid) or app.allOpen
-      local sel = app.heroIdx == i
-      local cx = A.W / 2 + (i - (n + 1) / 2) * step2
-      local base = D.S.hero[hid] or "knight_m"
-      lg.setColor(0, 0, 0, 0.35)
-      lg.ellipse("fill", cx, hy, 30, 6)
-      if op then lg.setColor(1, 1, 1, sel and 1 or 0.5) else lg.setColor(0.08, 0.07, 0.1, 1) end
-      D.S.draw(base, cx, hy, { scale = D.S.fit(base, 110, sel and 130 or 84, 2, sel and 8 or 4), t = sel and t or 0, fps = 7 })
-      if not op then D.icon("px_lock", cx, hy - 34, 30) end
-      if sel then
-        lg.setColor(1, 0.8, 0.35, 0.8 + 0.2 * math.sin(t * 3))
-        lg.rectangle("fill", cx - 26, hy + 12, 52, 3, 1.5, 1.5)
-      end
-      app.setupRects[#app.setupRects + 1] = { cx - step2 / 2, hy - 150, step2, 170, hero = i }
-    end
-    textC(hd.name, 0, 368, A.W, A.fonts.ui22b, open and { 1, 0.9, 0.7 } or { 0.6, 0.55, 0.6 })
-    if not open then
-      lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
-      lg.printf("Откроется на " .. (M.heroUnlockLevel(id) or "?") .. "-м уровне профиля. Уровень растёт от Славы, а Слава — от каждого забега.", 50, 410, A.W - 100, "center")
-    else
-      lg.setFont(A.fonts.ui14); lg.setColor(A.colors.text)
-      lg.printf(hd.about or "", 50, 406, A.W - 100, "center")
-      lg.setFont(A.fonts.ui16b); lg.setColor(1, 0.85, 0.6)
-      lg.printf("Здоровье " .. hd.hp .. "  ·  Броня " .. hd.armor, 0, 490, A.W, "center")
-      lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
-      lg.printf("Стартовые предметы", 0, 530, A.W, "center")
-      for k, itId in ipairs(hd.items) do
-        local def = G.Items.list[itId]
-        local y = 560 + (k - 1) * 64
-        choiceRow(40, y, A.W - 80, 56, false)
-        D.itemIcon(itId, 72, y + 28, 36)
-        lg.setFont(A.fonts.ui16b); lg.setColor(D.itemColor(itId))
-        lg.print(def.name, 100, y + 6)
-        lg.setFont(A.fonts.ui14); lg.setColor(A.colors.text)
-        lg.print(def.desc, 100, y + 30)
-      end
-    end
-    app.setupNext = cta(60, 840, A.W - 120, 64, "Дальше: умение", nil, A.fonts.px20, open)
-    if not open then app.setupNext = nil end
-  elseif step == 2 then
-    setupHeader(2, "Умение", "Умение — кнопка в правом нижнем углу забега. Мана копится от зелий маны и убийств. Когда кольцо заполнится, нажми кнопку.")
+    setupHeader(1, "Умение", "Умение — кнопка в правом нижнем углу забега. Мана копится от зелий маны и убийств. Когда кольцо заполнится, нажми кнопку.")
     local sel = app.powerIdx[id]
     for i, pid in ipairs(hd.powers) do
       local pw = G.Heroes.powers[pid]
@@ -330,7 +353,7 @@ function MU.drawSetup()
     end
     app.setupNext = cta(60, 840, A.W - 120, 64, "Дальше: режим", nil, A.fonts.px20, true)
   else
-    setupHeader(3, "Режим", "Где проверить себя: пройти башню до конца или забраться как можно выше.")
+    setupHeader(2, "Режим", "Где проверить себя: пройти башню до конца или забраться как можно выше.")
     app.mode = app.mode or "tower"
     local modes = {
       { "tower", "Башня", "10 этажей. На каждом этаже в конце босс, после него выбор предмета. Этажи 3, 6 и 9 — святилища: босса нет, вместо него благословение. На 10-м — финальный босс. Победа открывает Восхождение.", "Рекорд: этаж " .. math.max(1, p.bestLevel) },
@@ -377,18 +400,17 @@ function MU.pressSetup(vx, vy)
   end
   for _, r in ipairs(app.setupRects or {}) do
     if inRect(vx, vy, r) then
-      if r.hero then app.heroIdx = r.hero
-      elseif r.power then app.powerIdx[app.heroes[app.heroIdx]] = r.power
+      if r.power then app.powerIdx[app.heroes[app.heroIdx]] = r.power
       elseif r.mode then app.mode = r.mode end
       return
     end
   end
-  if step == 3 and app.ascRects then
+  if step == 2 and app.ascRects then
     if inRect(vx, vy, app.ascRects[1]) then app.asc = math.max(0, (app.asc or 0) - 1); return end
     if inRect(vx, vy, app.ascRects[2]) then app.asc = math.min(p.maxAsc, (app.asc or 0) + 1); return end
   end
   if inRect(vx, vy, app.setupNext) then
-    if step < 3 then app.setupStep = step + 1 else return "start" end
+    if step < 2 then app.setupStep = step + 1 else return "start" end
   end
 end
 

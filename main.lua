@@ -314,7 +314,7 @@ function love.update(dt)
   end
   if app.opts.pathshot then
     app.ps_t = (app.ps_t or 0) + dt
-    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.0, "setup1" }, { 4.6, "shot:setup1.png" }, { 4.8, "setup2" }, { 5.4, "shot:setup2.png" }, { 5.6, "setup3" }, { 6.2, "shot:setup3.png" }, { 6.6, "quit" } }
+    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.0, "setup1" }, { 4.6, "shot:setup1.png" }, { 4.8, "setup2" }, { 5.4, "shot:setup2.png" }, { 5.8, "quit" } }
     for i, e in ipairs(seq) do
       if app.ps_t > e[1] and not app["ps" .. i] then
         app["ps" .. i] = true
@@ -517,6 +517,7 @@ local function inRect(x, y, r) return r and x >= r[1] and x <= r[1] + r[3] and y
 function love.mousemoved(x, y, dx, dy, istouch)
   local vx, vy = toVirtual(x, y)
   app.mx, app.my = vx, vy
+  if app.scene == "menu" then MU.moveMenu(vx, vy) end
   if app.scene == "run" and app.drag then
     local d = app.drag
     V.hero.x, V.hero.y = vx - d.ox, vy - d.oy
@@ -603,12 +604,21 @@ end
 
 function love.mousereleased(x, y, button, istouch)
   local vx, vy = toVirtual(x, y)
+  if app.scene == "menu" then
+    if MU.releaseMenu(vx, vy) then SND.play("click", 0.6, 1.2); PL.haptic("select") end
+    app.dirty = true
+    return
+  end
   endDrag(vx, vy)
 end
 
 function love.keypressed(k)
   if k == "f1" then app.perf = not app.perf; app.dirty = true end
   if k == "m" then app.profile.settings.muted = SND.toggle(); PF.save(app.profile); app.dirty = true end
+  if app.scene == "menu" and (k == "left" or k == "right") then
+    app.heroIdx = math.max(1, math.min(#app.heroes, app.heroIdx + (k == "left" and -1 or 1)))
+    app.dirty = true
+  end
   if k == "escape" then
     if app.scene == "run" then
       if app.state.over then MU.rw = nil end
