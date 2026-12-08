@@ -421,10 +421,19 @@ D.spriteFor = spriteFor
 -- залп стрел — прямо и наискосок, лук — через ряд. У мирных значка нет.
 local ZONE_ICON = { front = "sk_4_1", fan = "sk_4_4", lunge = "sk_4_5" }
 D.ZONE_ICON = ZONE_ICON
+-- направление удара: стрелы из пака 0x72 (weapon_arrow), повёрнутые туда, куда бьёт монстр
 local function zoneMarks(card, w, h, a, ink)
   if card.kind ~= "enemy" or card.zone == "passive" then return end
+  local cells = G.ZONES[card.zone]
   lg.setColor(1, 1, 1, a)
-  S.draw(ZONE_ICON[card.zone] or S.aggro, w / 2 - 22, h / 2 - D.BOT - 2, { scale = 2 })
+  if not cells or not S.has("weapon_arrow") then
+    S.draw(ZONE_ICON[card.zone] or S.aggro, w / 2 - 22, h / 2 - D.BOT - 2, { scale = 2 })
+    return
+  end
+  local cx, cy = w / 2 - 22, h / 2 - D.BOT - 26
+  for k = -1, 1 do
+    if cells[k] then S.draw("weapon_arrow", cx, cy, { scale = 1.5, rot = math.pi - k * math.pi / 4 }) end
+  end
 end
 
 

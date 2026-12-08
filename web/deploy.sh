@@ -3,6 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 web/build.sh
+cp docs/items.html web/dist/items.html
 cd web/dist
 git init -q -b gh-pages
 git add -A

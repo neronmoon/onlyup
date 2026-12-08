@@ -128,7 +128,10 @@ function G.heal(s, n, src)
   h.hp = math.min(h.maxHp, h.hp + n)
   if h.hp > before then emit(s, { t = "heal", n = h.hp - before, src = src }) end
   -- Чаша изобилия: лечение сверх максимума превращается в броню
-  if over > 0 and G.mod(s, "overheal") > 0 then G.addArmor(s, over, "overheal") end
+  if over > 0 and G.mod(s, "overheal") > 0 then
+    local a = math.min(2, math.floor((over + 1) / 2))
+    if a > 0 then G.addArmor(s, a, "overheal") end
+  end
 end
 
 function G.loseMaxHp(s, n)
@@ -341,6 +344,7 @@ function G.shuffleVisible(s)
     local r, c = cells[i][1], cells[i][2]
     s.board[r][c] = cards[i]
     cards[i].lx = laneOf(s, r, c)
+    fitZone(cards[i], c)
   end
   emit(s, { t = "shuffle" })
 end
@@ -464,8 +468,33 @@ local function makeEnemy(s)
   if s.level.depth >= 3 and RNG.chance(s.rng, G.asc(s, 4) and 0.25 or 0.12) then v = v + 2 end
   if G.asc(s, 7) and s.level.depth >= 4 then v = v + 1 end
   v = math.max(1, v)
-  return { kind = "enemy", id = id, v = v, zone = def.zone, status = def.status }
+  -- направление удара: иногда монстр бьёт только вбок или вбок + прямо
+  local zone = def.zone
+  if zone == "front" then
+    local r = RNG.int(s.rng, 1, 6)
+    if r == 1 then zone = "left" elseif r == 2 then zone = "right" end
+  elseif zone == "fan" then
+    local r = RNG.int(s.rng, 1, 6)
+    if r == 1 then zone = "frontleft" elseif r == 2 then zone = "frontright" end
+  end
+  return { kind = "enemy", id = id, v = v, zone = zone, status = def.status }
 end
+
+-- у края поля удар вбок разворачивается внутрь, чтобы не бить в пустоту
+local MIRROR = { left = "right", right = "left", frontleft = "frontright", frontright = "frontleft" }
+local function fitZone(card, c)
+  local z = card.zone
+  if not z or not MIRROR[z] then return end
+  if (c == 1 and (z == "left" or z == "frontleft")) or (c == G.COLS and (z == "right" or z == "frontright")) then card.zone = MIRROR[z] end
+end
+G.fitZone = fitZone
+
+-- зоны удара: какие смещения героя относительно монстра (−1 слева, 0 прямо, +1 справа) бьются
+G.ZONES = {
+  front = { [0] = true }, left = { [-1] = true }, right = { [1] = true },
+  frontleft = { [-1] = true, [0] = true }, frontright = { [0] = true, [1] = true },
+  fan = { [-1] = true, [0] = true, [1] = true },
+}
 
 -- Следы: что остаётся на месте врага, который ударил и ушёл.
 -- fx: dmg (урон, броня гасит), poison/blind/powerless (статус), trophy (+трофеи), nil — пусто
@@ -581,7 +610,7 @@ local function genRow(s)
     for _, c2 in ipairs(cols) do if c2 ~= c then av[sameKey(row[c2])] = true end end
     row[c] = genCard(s, false, av)
   end
-  for c = 1, G.COLS do row[c].lx = c end
+  for c = 1, G.COLS do row[c].lx = c; fitZone(row[c], c) end
   return row
 end
 
@@ -604,6 +633,7 @@ local function refillHoles(s)
           for c2 = 1, G.COLS do if c2 ~= c and G.walkable(s.board[r][c2]) then avoid[sameKey(s.board[r][c2])] = true end end
           local nc = genCard(s, allowEnemy and not cell.drop, avoid)
           nc.lx = laneOf(s, r, c)
+          fitZone(nc, c)
           s.board[r][c] = nc
           emit(s, { t = "spawn", row = r, col = c })
         end
@@ -862,12 +892,15 @@ end
 local function attackCovers(s, card, r, c, hx)
   local zone = card.zone
   if zone == "passive" then return false end
-  if G.mod(s, "globalFan") > 0 and zone == "front" then zone = "fan" end
-  local d = math.abs(laneOf(s, r, c) - hx)
+  if G.mod(s, "globalFan") > 0 then zone = "fan" end
   -- бьют только из ряда прямо перед героем (через карту/пропуск не достают)
   if r ~= 1 then return false end
-  if zone == "fan" then return d <= 1 end
-  return d <= 0.5
+  local cells = G.ZONES[zone]
+  if not cells then return false end
+  local dx = hx - laneOf(s, r, c)
+  local k = dx < -0.5 and -1 or (dx > 0.5 and 1 or 0)
+  if math.abs(dx) > 1.5 then return false end
+  return cells[k] == true
 end
 
 local function enemyPhase(s)
@@ -880,16 +913,17 @@ local function enemyPhase(s)
       if isEnemy(card) and attackCovers(s, card, r, c, heroLane(s)) then
         if h.st.stealth > 0 then
           emit(s, { t = "eblocked", row = r, col = c, why = "stealth" })
-        elseif G.mod(s, "duskCloak") > 0 and h.armor == 0 then
-          emit(s, { t = "eblocked", row = r, col = c, why = "cloak" })
         else
           local ctx = fire(s, "beforeEnemyAttack", { card = card, row = r, col = c })
+          -- Плащ сумерек: без брони удар вдвое слабее
+          local hitV = card.v
+          if G.mod(s, "duskCloak") > 0 and h.armor == 0 and hitV > 1 then hitV = math.max(1, hitV - 2) end
           if card.v <= 0 then
             s.board[r][c] = { kind = "path", drop = true }
             emit(s, { t = "edie", row = r, col = c, src = "item" })
           else
             emit(s, { t = "eattack", row = r, col = c, v = card.v, id = card.id })
-            G.damageHero(s, card.v, "enemy", { row = r, col = c })
+            G.damageHero(s, hitV, "enemy", { row = r, col = c })
             if card.status and not s.over then G.addStatus(s, card.status, card.v) end
             s.board[r][c] = G.traceFor(s, card)
             emit(s, { t = "trace", row = r, col = c })

@@ -726,7 +726,15 @@ function V.optionAt(x, y)
 end
 
 ---------------------------------------------------------------- отрисовка
-local zoneText = { front = "бьёт прямо вниз", fan = "бьёт веером (3 клетки)", lunge = "бьёт прямо, достаёт через ряд", passive = "сам не нападает" }
+-- набор предмета: «Набор «Клинки» · есть 1 из 4» (разные предметы одного набора дают бонусы)
+local function setHint(id)
+  local def = G.Items.list[id]
+  if not def or not def.set then return nil end
+  local st = G.Items.sets[def.set]
+  return "Набор «" .. st.name .. "»: собрано " .. G.setCount(V.s, def.set) .. " из 4"
+end
+V.setHint = setHint
+local zoneText = { front = "бьёт прямо", left = "бьёт влево", right = "бьёт вправо", frontleft = "бьёт прямо и влево", frontright = "бьёт прямо и вправо", fan = "бьёт прямо и наискосок", passive = "сам не нападает" }
 local ST_INFO = {
   poison = "Яд: 1 урона за шаг сквозь броню, слабеет на 1 за шаг",
   blind = "Слепота: сила монстров скрыта, слабеет на 1 за шаг",
@@ -1086,7 +1094,8 @@ function V.drawModal()
       local iconKind, bundleLines
       if o.t == "item" then
         local def = G.Items.list[o.id]
-        title, desc, col = def.name, def.desc, D.itemColor(o.id)
+        title, desc, col = def.name, def.desc:gsub("\n", ". "), D.itemColor(o.id)
+        if def.set then desc = desc .. "\n" .. setHint(o.id) end
         iconKind = "gem"
       elseif o.t == "bundle" then
         local n1 = o.ids[1] and G.Items.list[o.ids[1]].name or "—"
@@ -1096,8 +1105,8 @@ function V.drawModal()
         -- что даёт каждый из двух: польза синим, проклятие красным
         local rare, curse = o.ids[2] and G.Items.list[o.ids[2]], o.ids[1] and G.Items.list[o.ids[1]]
         bundleLines = {}
-        if rare then bundleLines[#bundleLines + 1] = { rare.name .. ": " .. rare.desc, { 0.5, 0.62, 1 } } end
-        if curse then bundleLines[#bundleLines + 1] = { curse.name .. ": " .. curse.desc, { 0.95, 0.38, 0.32 } } end
+        if rare then bundleLines[#bundleLines + 1] = { rare.name .. ": " .. rare.desc:gsub("\n", ". "), { 0.5, 0.62, 1 } } end
+        if curse then bundleLines[#bundleLines + 1] = { curse.name .. ": " .. curse.desc:gsub("\n", ". "), { 0.95, 0.38, 0.32 } } end
       elseif o.t == "pay_hp" then title, desc = "Откупиться", "−" .. o.v .. " здоровья, без награды"
       elseif o.t == "potion" and o.label == "full" then title, desc = "Лекарь", "Полное лечение"
       elseif o.t == "potion" then title, desc = "Зелье", "+" .. o.v .. " к здоровью"
@@ -1110,7 +1119,7 @@ function V.drawModal()
         title, desc, col = b.name, b.desc, { 1, 0.85, 0.5 }
         if o.id == "relic" and o.item then
           local def = G.Items.list[o.item]
-          title, desc, col = "Реликвия: " .. def.name, def.desc, D.itemColor(o.item)
+          title, desc, col = "Реликвия: " .. def.name, def.desc:gsub("\n", ". "), D.itemColor(o.item)
         end
       end
       -- иконка
@@ -1176,7 +1185,9 @@ local CS_ = { 0.6, 0.58, 0.55 }    -- служебное
 -- цвета редкости как в ММО: зелёный, синий, фиолетовый, оранжевый
 local RARITY_COL = { common = { 0.3, 0.85, 0.3 }, rare = { 0.3, 0.6, 1.0 }, epic = { 0.72, 0.4, 1.0 }, legendary = { 1.0, 0.55, 0.1 } }
 local RARITY_NAME = { common = "Необычный предмет", rare = "Редкий предмет", epic = "Эпический предмет", legendary = "Легендарный предмет" }
-local ZONE_SHORT = { front = "Бьёт прямо, если пройти мимо", fan = "Бьёт прямо и наискосок, если пройти мимо", lunge = "Бьёт через ряд, если пройти мимо" }
+local ZONE_SHORT = { front = "Бьёт прямо, если пройти мимо", left = "Бьёт влево-вниз, если пройти мимо", right = "Бьёт вправо-вниз, если пройти мимо",
+  frontleft = "Бьёт прямо и влево, если пройти мимо", frontright = "Бьёт прямо и вправо, если пройти мимо",
+  fan = "Бьёт прямо и наискосок, если пройти мимо", lunge = "Бьёт через ряд, если пройти мимо" }
 
 -- склонение: 1 трофей, 2 трофея, 5 трофеев
 local function plural(n, one, few, many)
@@ -1202,6 +1213,18 @@ function V.infoSpec(info)
   local function line(t, col) sp.lines[#sp.lines + 1] = { t, col or CW_ } end
   local function gap() sp.lines[#sp.lines + 1] = { "", CW_, gap = true } end
   local RAR = RARITY_NAME
+  -- строки предмета: эффекты, уникальность, набор и его бонусы
+  local function itemLines(id)
+    local def = G.Items.list[id]
+    for l in (def.desc .. "\n"):gmatch("([^\n]*)\n") do line(l, def.cursed and CR_ or CB_) end
+    if def.unique then line("Уникальный: второй не выпадет", CS_) end
+    if def.set then
+      local st, cnt = G.Items.sets[def.set], G.setCount(s, def.set)
+      gap()
+      line(setHint(id), CG_)
+      for _, b in ipairs(st.bonuses) do line(b.need .. " предмета: " .. b.desc, cnt >= b.need and CB_ or CS_) end
+    end
+  end
 
   if info.hero then
     local hh = s.hero
@@ -1230,8 +1253,7 @@ function V.infoSpec(info)
     sp.title = def.name .. (info.item.n > 1 and (" ×" .. info.item.n) or "")
     sp.titleCol = def.cursed and A.colors.cursed or RARITY_COL[def.rarity]
     sp.type = def.cursed and "Проклятие" or RAR[def.rarity]
-    line(def.desc, def.cursed and CR_ or CB_)
-    if def.unique then line("Уникальный", CS_) end
+    itemLines(info.item.id)
     return sp
   end
 
@@ -1308,8 +1330,7 @@ function V.infoSpec(info)
     local def = G.Items.list[card.id]
     sp.title, sp.titleCol = def.name, RARITY_COL[def.rarity] or CW_
     sp.type = RAR[def.rarity]
-    line(def.desc, CB_)
-    if def.unique then line("Уникальный", CS_) end
+    itemLines(card.id)
   elseif k == "chest" then
     sp.title, sp.titleCol, sp.type = "Сундук", CG_, "Находка"
     line("Награда на выбор: 1 из 3", CB_)
@@ -1380,11 +1401,11 @@ local function invContentHeight()
   for _, it in ipairs(V.s.items) do
     local def = G.Items.list[it.id]
     local _, wrap = df:getWrap(def.desc, tw)
-    h = h + math.max(52, nf:getHeight() + #wrap * df:getHeight() + 14) + 8
+    h = h + math.max(52, nf:getHeight() + (#wrap + (def.set and 1 or 0)) * df:getHeight() + 14) + 8
   end
   local sets = {}
   for _, id in ipairs(G.Items.setOrder) do if G.setCount(V.s, id) > 0 then sets[#sets + 1] = id end end
-  if #sets > 0 then h = h + 50 + #sets * 70 end
+  if #sets > 0 then h = h + 50 + df:getHeight() + 12 + #sets * 70 end
   return h
 end
 function V.invMaxScroll()
@@ -1408,7 +1429,7 @@ local function drawInventory()
     local def = G.Items.list[it.id]
     local col = def.cursed and A.colors.cursed or RARITY_COL[def.rarity] or CW_
     local _, wrap = df:getWrap(def.desc, tw)
-    local rh = math.max(52, nf:getHeight() + #wrap * df:getHeight() + 14)
+    local rh = math.max(52, nf:getHeight() + (#wrap + (def.set and 1 or 0)) * df:getHeight() + 14)
     local c = D.itemColor(it.id)
     lg.setColor(c[1], c[2], c[3], 0.22)
     lg.circle("fill", 52, y + 24, 22)
@@ -1432,6 +1453,10 @@ local function drawInventory()
     lg.setFont(df)
     lg.setColor(def.cursed and CR_[1] or 0.8, def.cursed and CR_[2] or 0.77, def.cursed and CR_[3] or 0.72)
     lg.printf(def.desc, 90, y + 4 + nf:getHeight(), tw)
+    if def.set then
+      lg.setColor(0.95, 0.85, 0.5, 0.85)
+      lg.print(setHint(it.id), 90, y + 4 + nf:getHeight() + #wrap * df:getHeight())
+    end
     y = y + rh + 8
   end
   -- наборы: сколько собрано и какие бонусы действуют
@@ -1442,7 +1467,10 @@ local function drawInventory()
     lg.setFont(A.fonts.px14 or nf)
     lg.setColor(CG_[1], CG_[2], CG_[3])
     lg.printf("Наборы", 0, y, A.W, "center")
-    y = y + 40
+    y = y + 34
+    lg.setFont(df); lg.setColor(CS_[1], CS_[2], CS_[3])
+    lg.printf("Разные предметы одного набора дают бонусы", 0, y, A.W, "center")
+    y = y + df:getHeight() + 12
     for _, id in ipairs(sets) do
       local st = G.Items.sets[id]
       local cnt = G.setCount(V.s, id)
@@ -1454,7 +1482,7 @@ local function drawInventory()
       for _, b in ipairs(st.bonuses) do
         local on = cnt >= b.need
         if on then lg.setColor(CB_[1], CB_[2], CB_[3]) else lg.setColor(0.5, 0.48, 0.45) end
-        lg.print(b.need .. ": " .. b.desc, 56, y)
+        lg.print(b.need .. " предмета: " .. b.desc, 56, y)
         y = y + df:getHeight() + 2
       end
       y = y + 12
@@ -1570,7 +1598,7 @@ function V.drawTooltips(mx, my)
   if it then
     local def = G.Items.list[it.it.id]
     local rar = def.cursed and "Проклятие" or ({ common = "Необычный", rare = "Редкий", epic = "Эпический", legendary = "Легендарный" })[def.rarity]
-    drawTooltip(def.name .. (it.it.n > 1 and (" ×" .. it.it.n) or ""), rar .. ". " .. def.desc, it.x + it.w / 2, it.y)
+    drawTooltip(def.name .. (it.it.n > 1 and (" ×" .. it.it.n) or ""), rar .. ". " .. def.desc:gsub("\n", ". "), it.x + it.w / 2, it.y)
     return
   end
   if mx and my < 865 then

@@ -44,11 +44,11 @@ H.powers = {
 }
 
 H.list = {
-  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 14, armor = 2, maxMana = 10,
+  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 18, armor = 2, maxMana = 10,
     items = { "apple" }, powers = { "spark", "whirl", "stance" } },
-  poisoner = { name = "Отравительница", about = "Играет с ядом: яд на ней превращается в золото и ослабляет монстров. Рискованнее, но сильнее в долгом забеге.", hp = 14, armor = 2, maxMana = 10,
+  poisoner = { name = "Отравительница", about = "Играет с ядом: яд на ней превращается в золото и ослабляет монстров. Рискованнее, но сильнее в долгом забеге.", hp = 13, armor = 2, maxMana = 10,
     items = { "venom_tithe", "acid_blood" }, powers = { "miasma", "drink_venom", "spark" } },
-  necromancer = { name = "Некромант", about = "Живёт за счёт убийств: каждая победа над монстром даёт броню, а трофеи лечат. Любит драться.", hp = 14, armor = 2, maxMana = 10,
+  necromancer = { name = "Некромант", about = "Живёт за счёт убийств: каждая победа над монстром даёт броню, а трофеи лечат. Любит драться.", hp = 13, armor = 2, maxMana = 10,
     items = { "bone_ward" }, powers = { "raise_dead", "harvest", "spark" } },
 }
 

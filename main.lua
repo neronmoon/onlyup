@@ -44,6 +44,7 @@ local function parseArgs(args)
     elseif a == "--pathshot" then o.pathshot = args[i + 1]; i = i + 1
     elseif a == "--info" then o.info = args[i + 1]; i = i + 1
     elseif a == "--choice" then o.choice = args[i + 1]; i = i + 1
+    elseif a == "--dumpicons" then o.dumpicons = true
     end
     i = i + 1
   end
@@ -271,6 +272,19 @@ function love.load(args)
   MU.init(app)
   relayout()
   FX.init()
+  -- --dumpicons 1: иконки всех предметов в icons/<id>.png (для справочной страницы)
+  if app.opts.dumpicons then
+    love.filesystem.createDirectory("icons")
+    local cv = lg.newCanvas(64, 64)
+    for id in pairs(G.Items.list) do
+      lg.setCanvas(cv); lg.clear(0, 0, 0, 0); lg.setColor(1, 1, 1, 1)
+      D.itemIcon(id, 32, 32, 56)
+      lg.setCanvas()
+      cv:newImageData():encode("png", "icons/" .. id .. ".png")
+    end
+    love.event.quit()
+    return
+  end
   if app.opts.bot or app.opts.shots or app.opts.scene == "run" or app.opts.dragtest then startRun() end
   if app.opts.scene == "menu" then app.scene = "menu" end
 end
@@ -339,8 +353,8 @@ function love.update(dt)
       if not w:match("^invbar") then V.info = { inv = true } end
     elseif w == "item" then if app.state.items[1] then V.info = { item = app.state.items[1] } end
     elseif not V.info then
-      local kind, id = w:match("^([%w_]+):?([%w_]*)$")
-      for r = 1, G.visibleRows(app.state) do
+      local kind, id, zz = w:match("^([%w_]+):?([%w_]*)@?([%w_]*)$")
+      for r = 1, (zz ~= "" and 0 or G.visibleRows(app.state)) do
         for c = 1, G.COLS do
           local cd = app.state.board[r][c]
           if cd.kind == kind and (id == "" or cd.id == id) and not V.info then V.info = { card = cd, r = r, c = c } end
@@ -348,7 +362,7 @@ function love.update(dt)
       end
       if not V.info and id ~= "" then
         local cd = { kind = kind, id = id, v = 3 }
-        if kind == "enemy" then local d = G.Enemies.list[id]; cd.zone, cd.status = d.zone, d.status end
+        if kind == "enemy" then local d = G.Enemies.list[id]; cd.zone, cd.status = (zz ~= "" and zz or d.zone), d.status end
         if kind == "trace" then cd.v = G.TRACES[id].v end
         if kind == "boss" then cd.name = "Король упырей"; cd.v = 12 end
         V.info = { card = cd }
