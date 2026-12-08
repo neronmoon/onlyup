@@ -15,8 +15,9 @@ perl -0pi -e 's/window\.addEventListener\("beforeunload",function\(event\)\{FS\.
 grep -q "Module.__FS=FS" "$OUT/love.js" || { echo "FS patch failed"; exit 1; }
 # версия в адресах: Cloudflare кэширует статику на часы
 V=$(date +%s)
-perl -pi -e "s/src=\"game\.js\"/src=\"game.js?v=$V\"/; s/src=\"love\.js\"/src=\"love.js?v=$V\"/" "$OUT/index.html"
+perl -pi -e "s/__V__/$V/" "$OUT/index.html"
+echo "{\"v\":\"$V\"}" > "$OUT/version.json"
 perl -pi -e "s/REMOTE_PACKAGE_BASE = 'game\.data'/REMOTE_PACKAGE_BASE = 'game.data?v=$V'/" "$OUT/game.js"
-grep -q "game.data?v=$V" "$OUT/game.js" && grep -q "love.js?v=$V" "$OUT/index.html" || { echo "version patch failed"; exit 1; }
+grep -q "game.data?v=$V" "$OUT/game.js" && grep -q "V0 = '$V'" "$OUT/index.html" || { echo "version patch failed"; exit 1; }
 touch "$OUT/.nojekyll"
 echo "built $OUT"; du -sh "$OUT"

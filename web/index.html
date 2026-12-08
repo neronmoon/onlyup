@@ -92,7 +92,19 @@
   window.onerror = function () { loading.style.display = 'flex'; loading.textContent = 'Ошибка загрузки. Перезапустите.'; };
   function start() { Love(Module); }
 </script>
-<script src="game.js"></script>
-<script async src="love.js" onload="start()"></script>
+<script>
+  // index.html может лежать в кэше (GitHub Pages отдаёт max-age=600, Телеграм держит дольше):
+  // номер свежей сборки берём из version.json без кэша и грузим её файлы
+  (function () {
+    var V0 = '__V__';
+    function add(src, cb) { var s = document.createElement('script'); s.src = src; s.onload = cb; s.onerror = function () { window.onerror(); }; document.body.appendChild(s); }
+    function load(v) { add('game.js?v=' + v, function () { add('love.js?v=' + v, start); }); }
+    try {
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { load(j && j.v ? j.v : V0); }, function () { load(V0); });
+    } catch (e) { load(V0); }
+  })();
+</script>
 </body>
 </html>
