@@ -714,7 +714,7 @@ end
 ---------------------------------------------------------------- отрисовка
 local zoneText = { front = "бьёт прямо вниз", fan = "бьёт веером (3 клетки)", lunge = "бьёт прямо, достаёт через ряд", passive = "сам не нападает" }
 local ST_INFO = {
-  poison = "Яд: каждый шаг −1 HP (броня не спасает), потом яд слабеет на 1.",
+  poison = "Яд: каждый шаг −1 здоровья, броня не защищает. Слабеет на 1 с каждым шагом.",
   blind = "Слепота: не видно силы монстров. Слабеет на 1 с каждым шагом.",
   powerless = "Бессилие: умение героя не работает. Слабеет на 1 с каждым шагом.",
   stealth = "Скрытность: монстры не бьют героя. Слабеет на 1 с каждым шагом.",
@@ -1131,39 +1131,58 @@ local CS_ = { 0.6, 0.58, 0.55 }    -- служебное
 local RARITY_COL = { common = { 0.93, 0.91, 0.86 }, rare = { 0.98, 0.85, 0.32 }, legendary = { 0.95, 0.6, 0.22 } }
 local ZONE_SHORT = { front = "Бьёт только прямо вниз (красная клетка)", fan = "Бьёт прямо и наискосок (красные клетки)", lunge = "Бьёт вниз через ряд" }
 
+-- склонение: 1 трофей, 2 трофея, 5 трофеев
+local function plural(n, one, few, many)
+  local m10, m100 = n % 10, n % 100
+  if m10 == 1 and m100 ~= 11 then return one end
+  if m10 >= 2 and m10 <= 4 and (m100 < 12 or m100 > 14) then return few end
+  return many
+end
+local function trophies(n) return n .. " " .. plural(n, "трофей", "трофея", "трофеев") end
+
+-- Описание в духе Diablo: имя, тип, свойства короткими строками
+-- (польза синим, вред красным, база белым), пояснение серым в конце.
+-- Выноски только называют части карты, без чисел — числа видны на самой карте.
 function V.infoSpec(info)
   local s = V.s
   local w, h, T, B = D.CW, D.CH, D.TOP, D.BOT
-  -- точки, куда упираются стрелки: у края детали со стороны подписи
   local P = {
     value = { -w / 2 + 9, -h / 2 + T / 2 + 2 }, corner = { w / 2 - 7, -h / 2 + T / 2 + 2 },
     swords = { w / 2 - 6, h / 2 - B - 12 }, arrows = { -26, h / 2 - B - 11 },
-    pic = { 30, -2 }, picL = { -30, -2 },
   }
   local sp = { call = {}, lines = {}, titleCol = CW_ }
   local function call(at, text, side) sp.call[#sp.call + 1] = { at = at, text = text, side = side or (at[1] < 0 and "L" or "R") } end
   local function line(t, col) sp.lines[#sp.lines + 1] = { t, col or CW_ } end
+  local function gap() sp.lines[#sp.lines + 1] = { "", CW_, gap = true } end
+  local RAR = { common = "Обычный предмет", rare = "Редкий предмет", legendary = "Легендарный предмет" }
 
   if info.hero then
     local hh = s.hero
     local p = G.Heroes.powers[hh.power]
     sp.title, sp.titleCol, sp.type = G.Heroes.list[s.heroId].name, CG_, "Герой"
-    call({ -w / 2 + 9, -h / 2 + T / 2 + 2 }, "HP: кончатся — конец забега")
-    if hh.armor > 0 then call({ w / 2 - 7, -h / 2 + T / 2 + 2 }, "Броня: принимает удары первой")
-    else line("Брони нет", CS_) end
-    line("Своего урона нет", CG_)
-    line("Умение «" .. p.name .. "»: " .. G.powerCost(s) .. " маны", CB_)
+    call(P.value, "Здоровье")
+    if hh.armor > 0 then call(P.corner, "Броня") end
+    line("Броня принимает удары первой", CS_)
+    line("Своего урона нет", CS_)
+    gap()
+    line("Умение: " .. p.name, CB_)
+    line("Стоимость: " .. G.powerCost(s) .. " маны")
     line(p.desc, CS_)
     for _, k in ipairs({ "poison", "blind", "powerless", "stealth", "guard" }) do
-      if (hh.st[k] or 0) > 0 then line(statusNames[k] .. ": " .. hh.st[k], (k == "stealth" or k == "guard") and CB_ or CR_); line(ST_INFO[k], CS_) end
+      if (hh.st[k] or 0) > 0 then
+        gap()
+        line(statusNames[k] .. ": " .. hh.st[k], (k == "stealth" or k == "guard") and CB_ or CR_)
+        line(ST_INFO[k], CS_)
+      end
     end
+    line("При 0 здоровья забег окончен", CS_)
     return sp
   end
   if info.item then
     local def = G.Items.list[info.item.id]
     sp.title = def.name .. (info.item.n > 1 and (" ×" .. info.item.n) or "")
     sp.titleCol = def.cursed and A.colors.cursed or RARITY_COL[def.rarity]
-    sp.type = def.cursed and "Проклятие" or ({ common = "Обычный предмет", rare = "Редкий предмет", legendary = "Легендарный предмет" })[def.rarity]
+    sp.type = def.cursed and "Проклятие" or RAR[def.rarity]
     line(def.desc, def.cursed and CR_ or CB_)
     if def.unique then line("Уникальный", CS_) end
     return sp
@@ -1178,70 +1197,85 @@ function V.infoSpec(info)
     sp.title, sp.titleCol = def.name, CR_
     if blind then
       sp.title, sp.type = "???", "Монстр"
-      call(P.value, "Сила скрыта: слепота")
-      line(ST_INFO.blind, CG_)
-    else
-      sp.type = card.zone == "passive" and "Монстр · мирный" or "Монстр · агрессивный"
-      call(P.value, "Сила " .. v .. ": урон герою при шаге на монстра")
-      line("Трофеи за победу: +" .. v, CB_)
-      if card.zone == "passive" then
-      else
-        call(P.swords, "Бьёт, если пройти мимо")
-        call(P.arrows, ZONE_SHORT[card.zone] or "Бьёт", "L")
-        local tr = def.leaves == "puddle" and "Ядовитая лужа" or (def.leaves and G.TRACES[def.leaves] and G.TRACES[def.leaves].name) or nil
-        if tr then line("Оставляет: " .. tr, CS_) end
-      end
-      if card.status then
-        call(P.corner, "Удар даёт: " .. statusNames[card.status])
-        line(ST_INFO[card.status], CG_)
-      end
+      call(P.value, "Сила скрыта")
+      line(ST_INFO.blind, CS_)
+      return sp
     end
+    sp.type = card.zone == "passive" and "Монстр · мирный" or "Монстр · агрессивный"
+    call(P.value, "Сила: урон")
+    line("При встрече: −" .. v .. " брони и здоровья", CR_)
+    if card.zone ~= "passive" then
+      call(P.arrows, ZONE_SHORT[card.zone] or "Клетки удара", "L")
+      call(P.swords, "Агрессивный")
+      line("Удар по проходящим мимо: −" .. v, CR_)
+    end
+    if card.status then
+      call(P.corner, statusNames[card.status])
+      line("Удар накладывает: " .. statusNames[card.status] .. " +" .. v, CR_)
+    end
+    line("+" .. trophies(v) .. " за победу", CB_)
+    local tr = def.leaves == "puddle" and "Ядовитая лужа" or (def.leaves and G.TRACES[def.leaves] and G.TRACES[def.leaves].name) or nil
+    if tr and card.zone ~= "passive" then line("После удара оставляет: " .. tr, CS_) end
+    if card.status then gap(); line(ST_INFO[card.status], CS_) end
   elseif k == "boss" then
     sp.title, sp.titleCol, sp.type = card.name, RARITY_COL.legendary, "Босс"
-    line("Сила: " .. card.v)
+    line("При встрече: −" .. card.v .. " брони и здоровья", CR_)
     line("Обойти нельзя", CR_)
-    for _, b in ipairs(G.Enemies.bosses) do if b.id == card.id and b.desc then line(b.desc, CG_) end end
+    for _, b in ipairs(G.Enemies.bosses) do if b.id == card.id and b.desc then line(b.desc, CS_) end end
   elseif k == "shrine" then
     sp.title, sp.titleCol, sp.type = "Портал", { 0.75, 0.6, 1 }, "Выход с этажа"
+    line("Переход на следующий этаж", CB_)
     line("Благословение на выбор", CB_)
   elseif k == "trace" then
     local t = G.TRACES[card.id]
     sp.title = t.name
     sp.type = (t.fx and t.fx ~= "trophy") and "Ловушка" or "Останки"
-    if t.fx == "dmg" then call(P.value, card.v .. " урона"); line("Броня гасит урон", CS_)
-    elseif t.fx == "trophy" then call(P.value, "+" .. card.v .. " трофей"); line("Трофеи тратятся в Сундуке трофеев", CG_)
-    elseif t.fx then call(P.value, statusNames[t.fx] .. " +" .. card.v); line(ST_INFO[t.fx], CG_)
+    if t.fx == "dmg" then call(P.value, "Урон"); line("−" .. card.v .. " брони и здоровья", CR_)
+    elseif t.fx == "trophy" then call(P.value, "Трофеи"); line("+" .. trophies(card.v), CB_); line("Трофеи тратятся в Сундуке трофеев", CS_)
+    elseif t.fx then call(P.value, statusNames[t.fx]); line(statusNames[t.fx] .. " +" .. card.v, CR_); line(ST_INFO[t.fx], CS_)
     else line("Ничего не даёт", CS_) end
-    line("Остался от монстра", CS_)
   elseif k == "toxin" then
     sp.title, sp.type = "Ядовитая лужа", "Ловушка"
-    call(P.value, "Яд +" .. card.v)
-    line(ST_INFO.poison, CG_)
-  elseif k == "potion" then sp.title, sp.type = "Зелье здоровья", "Припас"; call(P.value, "+" .. card.v .. " HP"); line("Не выше максимума HP", CS_)
-  elseif k == "heart" then sp.title, sp.type = "Сердце", "Припас"; call(P.value, "+1 к макс. HP")
+    call(P.value, "Яд")
+    line("Яд +" .. card.v, CR_)
+    line(ST_INFO.poison, CS_)
+  elseif k == "potion" then
+    sp.title, sp.type = "Зелье здоровья", "Припас"; call(P.value, "Лечение")
+    line("+" .. card.v .. " к здоровью", CB_); line("Не выше максимума", CS_)
+  elseif k == "heart" then
+    sp.title, sp.type = "Сердце", "Припас"; call(P.value, "Макс. здоровье")
+    line("+1 к максимуму здоровья", CB_)
   elseif k == "mana" then
-    sp.title, sp.type = "Зелье маны", "Припас"; call(P.value, "+" .. card.v .. " маны")
-    line("Наполняет кольцо умения", CG_)
+    sp.title, sp.type = "Зелье маны", "Припас"; call(P.value, "Мана")
+    line("+" .. card.v .. " маны", CB_); line("Мана копится для умения героя", CS_)
   elseif k == "shield" then
-    sp.title, sp.type = "Щит", "Припас"; call(P.value, "Броня станет " .. card.v)
-    line("Заменяет текущую броню", CS_)
+    sp.title, sp.type = "Щит", "Припас"; call(P.value, "Броня")
+    line("Броня становится " .. card.v, CB_); line("Старая броня не суммируется", CS_)
   elseif k == "gold" then
-    sp.title, sp.type = "Золото", "Припас"; call(P.value, "+" .. card.v .. " золота")
-    line("Тратится у Торговца", CS_)
+    sp.title, sp.type = "Золото", "Припас"; call(P.value, "Золото")
+    line("+" .. card.v .. " золота", CB_); line("Тратится у Торговца", CS_)
   elseif k == "blade" then
-    sp.title, sp.type = "Клинок", "Припас"; call(P.value, card.v .. " урона всем видимым монстрам")
+    sp.title, sp.type = "Клинок", "Припас"; call(P.value, "Урон")
+    line(card.v .. " урона всем видимым монстрам", CB_)
   elseif k == "item" then
     local def = G.Items.list[card.id]
     sp.title, sp.titleCol = def.name, RARITY_COL[def.rarity] or CW_
-    sp.type = ({ common = "Обычный предмет", rare = "Редкий предмет", legendary = "Легендарный предмет" })[def.rarity]
+    sp.type = RAR[def.rarity]
     line(def.desc, CB_)
-  elseif k == "chest" then sp.title, sp.titleCol, sp.type = "Сундук", CG_, "Находка"; call(P.pic, "1 из 3 наград на выбор", "R")
-  elseif k == "merchant" then sp.title, sp.titleCol, sp.type = "Торговец", CG_, "Находка"; call(P.pic, "Предметы и лечение за золото", "R")
-  elseif k == "trophy_chest" then sp.title, sp.titleCol, sp.type = "Сундук трофеев", CG_, "Находка"; call(P.pic, "Редкие предметы за трофеи", "R")
+    if def.unique then line("Уникальный", CS_) end
+  elseif k == "chest" then
+    sp.title, sp.titleCol, sp.type = "Сундук", CG_, "Находка"
+    line("Награда на выбор: 1 из 3", CB_)
+  elseif k == "merchant" then
+    sp.title, sp.titleCol, sp.type = "Торговец", CG_, "Находка"
+    line("Продаёт предметы за золото", CB_); line("Лечит за золото", CB_)
+  elseif k == "trophy_chest" then
+    sp.title, sp.titleCol, sp.type = "Сундук трофеев", CG_, "Находка"
+    line("Редкие предметы за трофеи", CB_)
   elseif k == "curse_chest" then
     sp.title, sp.titleCol, sp.type = "Проклятый сундук", A.colors.cursed, "Находка"
-    line("Редкий предмет + проклятие", CB_)
-    line("Или откуп: −5 HP", CR_)
+    line("Редкий предмет", CB_)
+    line("Плата: проклятие или −5 здоровья", CR_)
   else return nil end
   return sp
 end
@@ -1270,14 +1304,23 @@ local function sketchLine(x1, y1, x2, y2, dir, up)
     pts[#pts + 1] = ccy + R * math.sin(an)
   end
   -- наконечник по касательной в конце дуги
-  local s = da > 0 and 1 or -1
-  local ang = a2 + s * math.pi / 2
-  local head = { x2 - 11 * math.cos(ang + 0.5), y2 - 11 * math.sin(ang + 0.5), x2, y2, x2 - 11 * math.cos(ang - 0.5), y2 - 11 * math.sin(ang - 0.5) }
+  -- направление наконечника: по хорде последнего участка дуги длиной ~12px
+  local back = math.max(1, math.floor(N * math.min(0.5, 12 / (math.abs(da) * R))))
+  local bx, by = pts[(N - back) * 2 + 1], pts[(N - back) * 2 + 2]
+  local ang = math.atan2(y2 - by, x2 - bx)
+  local HL, HW = 13, 6
+  local cx2, sy2 = math.cos(ang), math.sin(ang)
+  local baseX, baseY = x2 - cx2 * HL, y2 - sy2 * HL
+  -- линия заканчивается у основания наконечника
+  local cut = {}
+  for i = 1, (N - back) * 2 + 2 do cut[i] = pts[i] end
+  cut[#cut + 1] = baseX; cut[#cut + 1] = baseY
   lg.setLineJoin("bevel")
+  lg.setLineStyle("smooth")
   lg.setColor(0.96, 0.47, 0.1)
   lg.setLineWidth(3)
-  lg.line(pts)
-  lg.line(head)
+  lg.line(cut)
+  lg.polygon("fill", x2, y2, baseX - sy2 * HW, baseY + cx2 * HW, baseX + sy2 * HW, baseY - cx2 * HW)
 end
 
 function V.drawInfo()
@@ -1345,11 +1388,13 @@ function V.drawInfo()
   local lf = A.fonts.ui16b
   lg.setFont(lf)
   for _, l in ipairs(sp.lines) do
+    if l.gap then y = y + 8 else
     local c = l[2]
     lg.setColor(c[1], c[2], c[3])
     local _, wrap = lf:getWrap(l[1], A.W - 90)
     lg.printf(l[1], 45, y, A.W - 90, "center")
     y = y + #wrap * lf:getHeight() + 5
+    end
   end
   lg.setFont(A.fonts.ui14)
   lg.setColor(0.7, 0.66, 0.6, 0.8)

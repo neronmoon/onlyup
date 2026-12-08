@@ -709,18 +709,18 @@ function MU.drawRewards()
     textC("Уровень " .. last.level .. "!", 24, ry, A.W - 48, A.fonts.px20, { 1, 0.85, 0.4 }, k)
     local name, icon, isHero = rewardInfo(last.reward)
     if name then
-      lg.push(); lg.translate(A.W / 2, ry + 92); lg.scale(sc)
-      lg.setColor(0.07, 0.06, 0.08); lg.circle("fill", 0, 0, 46)
-      lg.setLineWidth(2); lg.setColor(0.85, 0.62, 0.22); lg.circle("line", 0, 0, 46)
-      if icon then D.icon(icon, 0, 0, 64) end
+      lg.push(); lg.translate(A.W / 2, ry + 80); lg.scale(sc)
+      lg.setColor(0.07, 0.06, 0.08); lg.circle("fill", 0, 0, 40)
+      lg.setLineWidth(2); lg.setColor(0.85, 0.62, 0.22); lg.circle("line", 0, 0, 40)
+      if icon then D.icon(icon, 0, 0, 56) end
       lg.pop()
-      textC("Открыто: " .. name, 24, ry + 150, A.W - 48, A.fonts.ui16b, { 0.6, 1, 0.6 }, k)
+      textC("Открыто: " .. name, 24, ry + 128, A.W - 48, A.fonts.ui16b, { 0.6, 1, 0.6 }, k)
     else
       textC("Слава растёт!", 24, ry + 80, A.W - 48, A.fonts.ui16b, A.colors.text, k)
     end
     if #rw.reveals > 1 then
       lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
-      lg.printf("Новых уровней: " .. #rw.reveals, 24, ry + 174, A.W - 48, "center")
+      lg.printf("Новых уровней: " .. #rw.reveals, 24, ry + 151, A.W - 48, "center")
     end
   elseif rw.done then
     local nl, nr = nextReward(app.profile)
@@ -737,11 +737,11 @@ function MU.drawRewards()
     lg.setFont(A.fonts.ui16b)
     local aw = A.fonts.ui16b:getWidth(at)
     lg.setColor(1, 0.72, 0.42)
-    lg.print(at, (A.W - aw) / 2 + 10, 686)
-    D.ember((A.W - aw) / 2 - 6, 697, 8)
+    lg.print(at, (A.W - aw) / 2 + 10, 700)
+    D.ember((A.W - aw) / 2 - 6, 711, 8)
   end
   if rep.ascUnlocked and rw.done then
-    textC("Открыто Восхождение " .. rep.ascUnlocked .. "!", 24, 716, A.W - 48, A.fonts.ui16b, { 1, 0.5, 0.4 })
+    textC("Открыто Восхождение " .. rep.ascUnlocked .. "!", 24, 728, A.W - 48, A.fonts.ui16b, { 1, 0.5, 0.4 })
   elseif rw.near and rw.done then
     lg.setFont(A.fonts.ui14)
     lg.setColor(1, 0.75, 0.5)
