@@ -167,6 +167,24 @@ function S.load()
     end
   end
 
+  -- иконки предметов: Joe Williamson «Roguelike/RPG Items» (CC-BY-SA 3.0), лист 13×14 по 16 px
+  do
+    local idd = love.image.newImageData("assets/icons/items.png")
+    local iimg = lg.newImage(idd)
+    iimg:setFilter("nearest", "nearest")
+    local IW, IH = idd:getDimensions()
+    for r = 0, 13 do
+      for c = 0, IW / 16 - 1 do
+        local acc = { 999, 999, -1, -1 }
+        bboxOf(idd, c * 16, r * 16, 16, 16, acc)
+        if acc[3] >= 0 then
+          defs["it_" .. r .. "_" .. c] = { img = iimg, quads = { lg.newQuad(c * 16, r * 16, 16, 16, IW, IH) }, fw = 16, fh = 16,
+            bx = acc[1], by = acc[2], bw = acc[3] - acc[1] + 1, bh = acc[4] - acc[2] + 1 }
+        end
+      end
+    end
+  end
+
   -- портал (Ruxar «Portal», assets/portal): полоса кадров 56×56
   do
     local pd = love.image.newImageData("assets/portal/portal.png")

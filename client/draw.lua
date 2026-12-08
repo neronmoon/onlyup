@@ -756,7 +756,7 @@ end
 -- спрайт предмета: явная таблица S.item, иначе поле icon в данных предмета
 function D.itemSprite(id)
   local def = G.Items.list[id]
-  return S.item[id] or (def and def.icon)
+  return (def and def.icon) or S.item[id]
 end
 
 function D.itemIcon(id, x, y, size, a)
