@@ -1066,6 +1066,71 @@ function V.drawTutorial()
   lg.print(txt, A.W / 2 - f:getWidth(txt) / 2, py - f:getHeight() / 2)
 end
 
+-- подсказки при первой встрече с механикой: одна за раз, один раз на профиль
+local COACH = {
+  { key = "enemy", test = function(c) return c.kind == "enemy" end, text = "Монстр: встреча отнимает броню, потом здоровье. Число — сила" },
+  { key = "strike", test = function(c) return c.kind == "enemy" and c.zone ~= "passive" end, text = "Грязь внизу карты: туда монстр бьёт проходящих мимо" },
+  { key = "potion", test = function(c) return c.kind == "potion" or c.kind == "shield" end, text = "Зелье лечит, щит даёт броню" },
+  { key = "mana", test = function(c) return c.kind == "mana" end, text = "Мана копится для умения — кнопка справа внизу" },
+  { key = "trap", test = function(c) return c.kind == "toxin" or c.kind == "trace" end, text = "Лужи и ловушки вредят — их лучше обходить" },
+  { key = "blade", test = function(c) return c.kind == "blade" end, text = "Клинок бьёт всех видимых монстров" },
+  { key = "chest", test = function(c) return c.kind == "chest" end, text = "Сундук: один предмет на выбор" },
+  { key = "merchant", test = function(c) return c.kind == "merchant" end, text = "Торговец продаёт предметы за золото" },
+  { key = "status", test = function(c) return c.kind == "enemy" and c.status ~= nil end, text = "Кружок в углу: удар монстра накладывает эффект" },
+  { key = "boss", test = function(c) return c.kind == "boss" end, text = "Босс: обойти нельзя. Умения ранят и могут добить" },
+}
+local function coachPick(s, seen)
+  local vr = G.visibleRows(s)
+  for _, h in ipairs(COACH) do
+    if not seen[h.key] then
+      for r = 1, (h.key == "boss" and vr or 1) do
+        for c = 1, G.COLS do
+          local card = s.board[r] and s.board[r][c]
+          if card and h.test(card) then return h end
+        end
+      end
+    end
+  end
+end
+-- вызывается каждый кадр из update: выбрать/снять подсказку (true — нужна перерисовка)
+function V.updateCoach()
+  local s, p = V.s, V.coachProfile
+  if not s or not p or V.tutorial or s.over then
+    local had = V.coach ~= nil; V.coach = nil; return had
+  end
+  local now = love.timer.getTime()
+  local ch = V.coach
+  if ch then
+    if (s.turn ~= ch.turn and now - ch.t0 > 2.5) or now - ch.t0 > 9 then V.coach = nil; return true end
+    return now - ch.t0 < 0.35 -- плавное появление
+  end
+  if V.busy() or V.dragging or s.pending or V.info then return false end
+  p.seen = p.seen or {}
+  local h = coachPick(s, p.seen)
+  if not h then return false end
+  p.seen[h.key] = true
+  if V.coachSave then V.coachSave() end
+  V.coach = { text = h.text, t0 = now, turn = s.turn }
+  return true
+end
+function V.drawCoach()
+  local s, ch = V.s, V.coach
+  if not ch or s.pending or V.info then return end
+  local now = love.timer.getTime()
+  local a = math.min(1, (now - ch.t0) / 0.3)
+  local f = A.fonts.ui16b
+  lg.setFont(f)
+  local tw = f:getWidth(ch.text) + 36
+  local py = (V.rowY(1) + CH / 2 + V.rowY(0) - CH / 2) / 2
+  lg.setColor(0.07, 0.055, 0.09, 0.92 * a)
+  lg.rectangle("fill", A.W / 2 - tw / 2, py - 19, tw, 38, 19, 19, 8)
+  lg.setColor(1, 0.86, 0.45, 0.8 * a)
+  lg.setLineWidth(1.5)
+  lg.rectangle("line", A.W / 2 - tw / 2, py - 19, tw, 38, 19, 19, 8)
+  lg.setColor(0.98, 0.93, 0.82, a)
+  lg.print(ch.text, A.W / 2 - f:getWidth(ch.text) / 2, py - f:getHeight() / 2)
+end
+
 function V.drawModal()
   local a = V.modalA
   if a <= 0.01 then return end

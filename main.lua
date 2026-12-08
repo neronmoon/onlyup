@@ -168,7 +168,10 @@ local function startRun()
   local mode = app.opts.mode or app.mode or "tower"
   app.state = G.new({ seed = seed, hero = heroId, power = power, asc = mode == "tower" and app.asc or 0,
     mode = mode, upg = (not PF.readonly) and app.profile.upg or nil, floor = app.opts.floor,
-    locked = (not app.allOpen) and M.lockedItems(app.profile) or nil })
+    locked = (not app.allOpen) and M.lockedItems(app.profile) or nil,
+    novice = (not PF.readonly) and (app.profile.runs or 0) < 3 })
+  V.coachProfile = app.profile
+  V.coachSave = function() if not PF.readonly then PF.save(app.profile) end end
   app.liveAch = {}
   MU.rw = nil
   V.start(app.state)
@@ -257,7 +260,7 @@ function love.load(args)
   PF.readonly = app.opts.bot or app.opts.shots or app.opts.dragtest or app.opts.rewardshot or app.opts.pathshot
   app.allOpen = app.opts.bot or app.opts.shots or app.opts.dragtest
   if app.opts.rewardshot or app.opts.pathshot then app.profile = M.newProfile(); M.ensureDaily(app.profile, PF.today())
-  else app.profile = PF.load() end
+  else app.profile = PF.load(); M.syncUnlocks(app.profile) end
   if app.opts.hero then for i, h in ipairs(app.heroes) do if h == app.opts.hero then app.heroIdx = i end end end
   if app.opts.pathshot then
     M.addXp(app.profile, tonumber(app.opts.pathshot) or 900)
@@ -328,6 +331,7 @@ function love.update(dt)
   SND.update(dt)
   if app.scene ~= "run" then SND.music("menu") end
   if app.drag then V.hero.rot = V.hero.rot * (1 - math.min(1, dt * 8)) end
+  if app.scene == "run" and app.state and V.updateCoach() then app.dirty = true end
   -- --choice <kind>: шагнуть на сундук этого типа (для скриншотов выбора)
   if app.opts.choice and not app.choiceDone and app.scene == "run" and app.state and not app.state.pending and not V.busy() then
     app.choiceDone = true
@@ -571,6 +575,7 @@ function love.draw()
     lg.pop()
     V.drawHud()
     V.drawTutorial()
+    V.drawCoach()
     V.drawTooltips(app.mx, app.my)
     V.drawBanner()
     V.drawModal()

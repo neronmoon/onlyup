@@ -7,23 +7,28 @@ local M = {}
 ---------------------------------------------------------------- путь наград
 -- уровень профиля -> награда. Каждый забег приносит Славу, почти каждый — новый уровень.
 M.TRACK = {
-  [2] = { item = "soft_boots" },
-  [3] = { item = "candle" },
-  [4] = { hero = "poisoner" },
-  [5] = { item = "venom_tithe" },
-  [6] = { item = "acid_blood" },
+  -- ядра сборок открываются пачками по 2–3 предмета, герои — через несколько уровней
+  [2] = { items = { "soft_boots", "shadow_hood" } },
+  [3] = { hero = "poisoner", items = { "venom_tithe", "acid_blood" } },
+  [4] = { items = { "resonance", "mana_battery", "echo" } },
+  [5] = { items = { "assassin_mark", "shadow_strike", "dusk_cloak" } },
+  [6] = { items = { "mirror_shield", "living_armor", "spiked_armor" } },
   [7] = { hero = "rogue", items = { "chain_lightning" } },
-  [8] = { item = "dusk_cloak" },
-  [9] = { item = "black_candle" },
+  [8] = { items = { "gilded_edge", "mercenary_scales", "midas_hand" } },
+  [9] = { items = { "soul_forge", "blade_dance", "black_candle" } },
   [10] = { hero = "necromancer", items = { "bone_ward" } },
-  [11] = { item = "sin_price" },
-  [12] = { item = "endless_circle" },
+  [11] = { items = { "viper_cloak", "venom_shell", "toxic_blade" } },
+  [12] = { items = { "storm_crown", "overcharge", "endless_circle" } },
   [13] = { hero = "paladin", items = { "meteor" } },
-  [14] = { item = "second_wind" },
-  [15] = { item = "snake_heart" },
-  [16] = { hero = "pyromancer", items = { "pact" } },
+  [14] = { items = { "fortress", "anvil", "aegis" } },
+  [15] = { items = { "sin_price", "pact", "ritual_dagger" } },
+  [16] = { hero = "pyromancer", items = { "greed" } },
+  [17] = { items = { "snake_heart", "twin_rune" } },
+  [18] = { items = { "second_wind", "reaper_scythe" } },
+  [19] = { items = { "blood_seal", "dragon_heart" } },
+  [20] = { items = { "phylactery", "storm_eye" } },
 }
-M.TRACK_MAX = 16
+M.TRACK_MAX = 20
 
 -- Славы нужно на переход с уровня lvl на lvl+1
 function M.xpFor(lvl) return 110 + 50 * (lvl - 1) end
@@ -152,6 +157,18 @@ function M.newProfile()
     ash = 0, upg = {},    -- пепел и купленные улучшения
     bestEndless = 0,      -- рекорд этажа в бесконечной башне
   }
+end
+
+-- путь наград менялся: открыть всё, что положено по уже достигнутому уровню
+function M.syncUnlocks(p)
+  for lvl = 2, p.level or 1 do
+    local r = M.TRACK[lvl]
+    if r then
+      if r.item then p.unlocked[r.item] = true end
+      if r.hero then p.unlocked[r.hero] = true end
+      if r.items then for _, id in ipairs(r.items) do p.unlocked[id] = true end end
+    end
+  end
 end
 
 function M.isUnlocked(p, id) return p.unlocked[id] == true end

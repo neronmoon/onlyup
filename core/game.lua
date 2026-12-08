@@ -15,7 +15,7 @@ G.BASE_VISIBLE = 3
 G.LEVELS = 10 -- этажей башни; каждый третий (кроме последнего) — святилище без босса
 G.SHRINE_EVERY = 3
 G.ENEMY_WEIGHT = tonumber(os and os.getenv and os.getenv("CG_EW") or "") or 75
-G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 1.2
+G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 1.3
 G.ENEMY_RAND = tonumber(os and os.getenv and os.getenv("CG_ER") or "") or 3
 G.BOSS_BASE = tonumber(os and os.getenv and os.getenv("CG_BB") or "") or 5
 G.KILL_MANA = tonumber(os and os.getenv and os.getenv("CG_KM") or "") or 1
@@ -503,6 +503,8 @@ local function makeEnemy(s)
   local v = RNG.int(s.rng, 1, G.ENEMY_RAND) + math.floor(s.level.depth * G.ENEMY_SCALE) + (def.bonus or 0)
   if s.level.depth >= 3 and RNG.chance(s.rng, G.asc(s, 4) and 0.25 or 0.12) then v = v + 2 end
   if G.asc(s, 7) and s.level.depth >= 4 then v = v + 1 end
+  -- первые два этажа мягче: войти в игру легко, трудно дальше
+  if s.level.depth <= 2 then v = v - 1 end
   v = math.max(1, v)
   -- направление удара у вида монстра всегда одно и то же
   return { kind = "enemy", id = id, v = v, zone = def.zone, status = def.status }
@@ -717,6 +719,7 @@ function G.floorType(s)
 end
 function G.floorName(s) return G.floorType(s).name end
 
+G.NOVICE_HP = 4
 function G.new(opts)
   opts = opts or {}
   local heroId = opts.hero or "wanderer"
@@ -726,7 +729,8 @@ function G.new(opts)
     rng = RNG.new(opts.seed or 1),
     heroId = heroId,
     hero = {
-      hp = hd.hp, maxHp = hd.hp, armor = hd.armor, mana = 0, maxMana = hd.maxMana,
+      -- новичку (первые забеги) чуть больше здоровья
+      hp = hd.hp + (opts.novice and G.NOVICE_HP or 0), maxHp = hd.hp + (opts.novice and G.NOVICE_HP or 0), armor = hd.armor, mana = 0, maxMana = hd.maxMana,
       gold = 0, trophies = 0, col = 2, x = 2,
       power = opts.power or hd.powers[1],
       st = { poison = 0, stealth = 0, blind = 0, powerless = 0, guard = 0 },

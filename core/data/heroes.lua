@@ -13,7 +13,7 @@ H.powers = {
       return true end },
   miasma = { name = "Миазмы", cost = 3, tip = "Дешёвое и частое. Яд себе — плюс для предметов Отравительницы.", desc = "Видимые монстры −1 к силе, герою Яд +2",
     apply = function(s, G) G.damageVisibleEnemies(s, 1, "power") G.addStatus(s, "poison", 2) return true end },
-  raise_dead = { name = "Поднять мертвеца", cost = 3, tip = "Убирает монстра с пути и превращает его силу в броню.", desc = "Слабейший видимый монстр падает. Броня: его сила + 2",
+  raise_dead = { name = "Поднять мертвеца", cost = 4, tip = "Убирает монстра с пути и превращает его силу в броню.", desc = "Слабейший видимый монстр падает. Броня: его сила + 2",
     apply = function(s, G)
       local best
       G.forVisibleEnemies(s, function(card, r, c)
@@ -86,17 +86,17 @@ H.powers.pickpocket = { name = "Обчистить", cost = 3, tip = "Чем б�
     G.addGold(s, 3 * n, "power"); G.addStatus(s, "stealth", 1) return true end }
 
 H.list = {
-  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 18, armor = 2, maxMana = 10,
+  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 20, armor = 2, maxMana = 10,
     items = { "apple" }, powers = { "spark", "whirl", "stance" } },
-  poisoner = { name = "Отравительница", about = "Играет с ядом: яд на ней превращается в золото и ослабляет монстров. Рискованнее, но сильнее в долгом забеге.", hp = 13, armor = 2, maxMana = 10,
-    items = { "venom_tithe", "acid_blood" }, powers = { "miasma", "drink_venom", "spark" } },
-  necromancer = { name = "Некромант", about = "Живёт за счёт убийств: каждая победа над монстром даёт броню, а трофеи лечат. Любит драться.", hp = 12, armor = 2, maxMana = 10,
-    items = { "bone_ward" }, powers = { "raise_dead", "harvest", "spark" } },
+  poisoner = { name = "Отравительница", about = "Играет с ядом: пока на ней яд, монстры, бьющие мимо, слабеют. Рискованнее, но сильнее в долгом забеге.", hp = 12, armor = 2, maxMana = 10,
+    items = { "acid_blood" }, powers = { "miasma", "drink_venom", "spark" } },
+  necromancer = { name = "Некромант", about = "Живёт за счёт убийств: победы над слабыми монстрами дают броню, а трофеи лечат. Любит драться.", hp = 11, armor = 2, maxMana = 10,
+    items = { "quiver" }, powers = { "raise_dead", "harvest", "spark" } },
   rogue = { name = "Воровка", about = "Живёт с золота: богатеет на монстрах и прячется от ударов. Брони мало, рассчитывает на Скрытность.", hp = 13, armor = 1, maxMana = 10,
     items = { "lucky_coin", "soft_boots" }, powers = { "shadow_step", "pickpocket", "whirl" } },
-  paladin = { name = "Паладин", about = "Крепкий и медленный: много брони и лечение. Хорош для тех, кто любит идти напролом.", hp = 18, armor = 3, maxMana = 10,
+  paladin = { name = "Паладин", about = "Крепкий и медленный: много брони и лечение. Хорош для тех, кто любит идти напролом.", hp = 20, armor = 3, maxMana = 10,
     items = { "rivets", "bandage" }, powers = { "prayer", "holy_shield", "smite" } },
-  pyromancer = { name = "Пиромантка", about = "Сжигает монстров умениями, но хрупкая. Мана решает всё.", hp = 13, armor = 1, maxMana = 10,
+  pyromancer = { name = "Пиромантка", about = "Сжигает монстров умениями, но хрупкая. Мана решает всё.", hp = 14, armor = 1, maxMana = 10,
     items = { "mana_shard", "candle" }, powers = { "fireball", "inferno", "spark" } },
 }
 

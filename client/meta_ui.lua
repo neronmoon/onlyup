@@ -88,8 +88,22 @@ local function rewardInfo(r)
   if not r then return nil end
   if r.hero then return "Герой: " .. G.Heroes.list[r.hero].name, D.S.hero[r.hero], true end
   if r.item then return G.Items.list[r.item].name, D.itemSprite(r.item) or "px_gem" end
+  if r.items and r.items[1] then
+    local names = {}
+    for _, id in ipairs(r.items) do names[#names + 1] = G.Items.list[id].name end
+    return table.concat(names, ", "), D.itemSprite(r.items[1]) or "px_gem"
+  end
 end
 MU.rewardInfo = rewardInfo
+-- все части награды уровня: герой и/или предметы { name, icon, hero }
+function MU.rewardList(r)
+  local out = {}
+  if not r then return out end
+  if r.hero then out[#out + 1] = { name = "Герой: " .. G.Heroes.list[r.hero].name, icon = D.S.hero[r.hero], hero = true } end
+  if r.item then out[#out + 1] = { name = G.Items.list[r.item].name, icon = D.itemSprite(r.item) or "px_gem" } end
+  for _, id in ipairs(r.items or {}) do out[#out + 1] = { name = G.Items.list[id].name, icon = D.itemSprite(id) or "px_gem" } end
+  return out
+end
 
 local function nextReward(p)
   for l = p.level + 1, M.TRACK_MAX do if M.TRACK[l] then return l, M.TRACK[l] end end
@@ -420,80 +434,80 @@ end
 
 function MU.drawPath()
   local p = app.profile
+  local t = love.timer.getTime()
   textC("Путь славы", 0, 16, A.W, A.fonts.px20, { 0.98, 0.84, 0.55 })
-  -- задания дня
+  -- уровень и слава до следующего
+  local need = M.xpFor(p.level)
+  local maxed = p.level >= M.TRACK_MAX
+  lg.setFont(A.fonts.ui14)
+  lg.setColor(A.colors.text)
+  local lvl = "Уровень " .. p.level .. (maxed and "" or ("  ·  " .. p.xp .. " / " .. need .. " славы"))
+  lg.printf(lvl, 0, 54, A.W, "center")
+  if not maxed then
+    local bw, bx = A.W - 120, 60
+    lg.setColor(0.2, 0.16, 0.12)
+    lg.rectangle("fill", bx, 78, bw, 5, 2.5, 2.5)
+    lg.setColor(1, 0.8, 0.35)
+    lg.rectangle("fill", bx, 78, math.max(5, bw * math.min(1, p.xp / need)), 5, 2.5, 2.5)
+  end
+  -- задания дня, без рамки
   local d = p.daily
-  V.panel(30, 62, A.W - 60, 132, 1, { 0.45, 0.35, 0.6 })
-  lg.setFont(A.fonts.ui16b)
+  lg.setFont(A.fonts.ui14b or A.fonts.ui16b)
   lg.setColor(0.85, 0.75, 1)
-  lg.print("Задания дня", 46, 72)
+  lg.print("Задания дня", 36, 100)
   lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
-  lg.print("+" .. M.QUEST_XP .. " славы за каждое", 46 + A.fonts.ui16b:getWidth("Задания дня") + 10, 76)
+  lg.printf("+" .. M.QUEST_XP .. " славы за каждое", 36, 103, A.W - 72, "right")
   if d then
     for i, q in ipairs(d.quests) do
-      local y = 98 + (i - 1) * 30
-      lg.setFont(A.fonts.ui14)
-      lg.setColor(q.done and { 0.5, 1, 0.5 } or A.colors.text)
-      lg.print(q.desc, 46, y)
-      local bw = 120
-      local bx = A.W - 60 - bw
-      lg.setColor(0.2, 0.16, 0.28)
-      lg.rectangle("fill", bx, y + 8, bw - 44, 6, 3, 3)
-      local fw = (bw - 44) * math.min(1, q.n / q.goal)
-      if fw > 0 then
-        lg.setColor(q.done and { 0.45, 0.85, 0.45 } or { 0.7, 0.55, 1 })
-        lg.rectangle("fill", bx, y + 8, math.max(6, fw), 6, 3, 3)
-      end
+      local y = 124 + (i - 1) * 22
       lg.setFont(A.fonts.ui12)
+      lg.setColor(q.done and { 0.5, 0.9, 0.5 } or A.colors.text)
+      lg.print(q.desc, 36, y)
       lg.setColor(q.done and { 0.55, 0.95, 0.55 } or A.colors.dim)
-      lg.printf(q.done and "готово" or (math.min(q.n, q.goal) .. "/" .. q.goal), bx + bw - 44, y + 2, 44, "right")
+      lg.printf(q.done and "готово" or (math.min(q.n, q.goal) .. "/" .. q.goal), 36, y, A.W - 72, "right")
     end
   end
-  -- карта наград: извилистая тропа снизу вверх
-  local t = love.timer.getTime()
-  local nodes = {}
-  local top, bottom = 230, 850
-  local n = M.TRACK_MAX - 1
+  -- награды списком: уровень, значки, названия
+  local top, rowH = 206, 34
   for l = 2, M.TRACK_MAX do
-    local i = l - 2
-    local y = bottom - i * (bottom - top) / (n - 1)
-    local x = A.W / 2 + math.sin(i * 0.9) * 150
-    nodes[l] = { x = x, y = y }
-  end
-  -- тропа
-  for l = 2, M.TRACK_MAX - 1 do
-    local a, b = nodes[l], nodes[l + 1]
-    local reached = p.level >= l + 1
-    lg.setLineWidth(2)
-    if reached then lg.setColor(1, 0.8, 0.35, 0.8) else lg.setColor(0.4, 0.35, 0.45, 0.45) end
-    lg.line(a.x, a.y, b.x, b.y)
-  end
-  for l = 2, M.TRACK_MAX do
-    local nd = nodes[l]
     local r = M.TRACK[l]
+    local y = top + (l - 2) * rowH
     local got = p.level >= l
     local isNext = l == p.level + 1
-    local s = 22
-    if isNext then s = 24 + 3 * math.sin(t * 5) end
-    local col = got and { 0.85, 0.62, 0.22 } or (isNext and { 0.6, 0.45, 0.9 } or { 0.25, 0.22, 0.3 })
-    lg.setColor(0.07, 0.06, 0.08)
-    lg.circle("fill", nd.x, nd.y, s)
-    lg.setLineWidth(2)
-    lg.setColor(col)
-    lg.circle("line", nd.x, nd.y, s)
-    local name, icon = rewardInfo(r)
-    if icon then
-      local a = (got or isNext) and 1 or 0.35
-      if got or isNext then D.icon(icon, nd.x, nd.y, 2 * s - 12, nil, a)
-      else D.icon(icon, nd.x, nd.y, 2 * s - 12, { 0.15, 0.13, 0.2 }, 1) end
+    local cy = y + rowH / 2
+    if isNext then
+      lg.setColor(1, 0.8, 0.35, 0.08 + 0.04 * math.sin(t * 4))
+      lg.rectangle("fill", 22, y + 1, A.W - 44, rowH - 2, 8, 8)
     end
-    -- подпись сбоку
-    local left = nd.x > A.W / 2
-    lg.setFont(A.fonts.ui12)
-    lg.setColor(got and { 1, 0.85, 0.5 } or (isNext and { 0.85, 0.75, 1 } or A.colors.dim))
-    local label = l .. ". " .. (name or "")
-    if left then lg.printf(label, nd.x - s - 210, nd.y - 8, 200, "right")
-    else lg.print(label, nd.x + s + 10, nd.y - 8) end
+    lg.setFont(A.fonts.ui14)
+    lg.setColor(got and { 1, 0.82, 0.45 } or (isNext and { 1, 0.9, 0.7 } or { 0.5, 0.46, 0.5 }))
+    lg.printf(tostring(l), 26, cy - A.fonts.ui14:getHeight() / 2, 28, "right")
+    local list = MU.rewardList(r)
+    local x = 66
+    local a = (got or isNext) and 1 or 0.4
+    for _, e in ipairs(list) do
+      if e.icon then D.icon(e.icon, x + 12, cy, 24, nil, a) end
+      x = x + 28
+    end
+    local names = {}
+    for _, e in ipairs(list) do names[#names + 1] = e.name end
+    lg.setFont(list[1] and list[1].hero and A.fonts.ui14 or A.fonts.ui12)
+    lg.setColor(got and { 0.85, 0.8, 0.72 } or (isNext and { 1, 0.95, 0.85 } or { 0.5, 0.46, 0.5 }))
+    local full = table.concat(names, ", ")
+    local txt = full
+    local fnt = lg.getFont()
+    local maxW = A.W - 40 - x - 8
+    if fnt:getWidth(txt) > maxW then
+      local utf8 = require("utf8")
+      while fnt:getWidth(txt .. "…") > maxW and utf8.len(txt) > 2 do txt = txt:sub(1, utf8.offset(txt, -1) - 1) end
+      txt = txt .. "…"
+    end
+    lg.print(txt, x + 6, cy - fnt:getHeight() / 2)
+    if got then
+      lg.setColor(0.55, 0.85, 0.45, 0.9)
+      lg.setLineWidth(2)
+      lg.line(A.W - 44, cy, A.W - 39, cy + 5, A.W - 30, cy - 5)
+    end
   end
   app.backRect = cta(A.W / 2 - 100, 884, 200, 50, "Назад", { 0.35, 0.3, 0.5 }, A.fonts.px14)
 end
