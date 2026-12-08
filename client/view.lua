@@ -661,17 +661,31 @@ function V.hitPower(x, y)
   return (x - b.x) ^ 2 + (y - b.y) ^ 2 <= b.r * b.r
 end
 
--- раскладка инвентаря
-local INV_X, INV_Y, INV_S, INV_G = 20, 920, 26, 8
+-- нижняя строка: валюты, разделитель, предметы — до кольца умения
+local HUD_Y = 906
+local INV_S, INV_G = 34, 6
+local function currencyEnd()
+  local d, f = V.disp, A.fonts.hud20
+  local x = 30 + 32 + f:getWidth(tostring(d.gold))
+  x = x + 32 + f:getWidth(tostring(d.trophies))
+  return x + 14 + f:getWidth(tostring(d.ash or 0))
+end
+V.currencyEnd = currencyEnd
+-- раскладка инвентаря: в строку; не влезает — последняя клетка «+N»
 function V.invRects()
   local rects = {}
-  local perRow = math.floor((A.W - 2 * INV_X + INV_G) / (INV_S + INV_G))
-  for i, it in ipairs(V.s.items) do
-    local row = math.floor((i - 1) / perRow)
-    local col = (i - 1) % perRow
-    rects[i] = { x = INV_X + col * (INV_S + INV_G), y = INV_Y + row * (INV_S + INV_G), w = INV_S, h = INV_S, it = it }
+  local x0 = currencyEnd() + 26
+  local right = V.powerBtn.x - V.powerBtn.r - 8
+  local fit = math.max(1, math.floor((right - x0 + INV_G) / (INV_S + INV_G)))
+  local items = V.s.items
+  local shown = #items > fit and fit - 1 or #items
+  for i = 1, shown do
+    rects[i] = { x = x0 + (i - 1) * (INV_S + INV_G), y = HUD_Y - INV_S / 2, w = INV_S, h = INV_S, it = items[i] }
   end
-  return rects
+  if #items > shown then
+    rects[#rects + 1] = { x = x0 + shown * (INV_S + INV_G), y = HUD_Y - INV_S / 2, w = INV_S, h = INV_S, more = #items - shown }
+  end
+  return rects, x0
 end
 
 function V.itemAt(x, y)
@@ -865,7 +879,7 @@ function V.drawHud()
     lg.printf(G.floorName(s) .. " — этаж " .. s.level.idx .. (G.endless(s) and "" or (" / " .. G.LEVELS)), 0, b[2] + b[4] / 2 - A.fonts.ui16b:getHeight() / 2, A.W, "center")
   end
   -- нижняя строка 1: мана (значок + камни), золото, трофеи
-  local my = 893
+  local my = HUD_Y
   -- мана видна только в кольце умения (справа)
   lg.setFont(A.fonts.hud20)
   local gx = 30
@@ -931,8 +945,21 @@ function V.drawHud()
     lg.setColor(1, 0.88, 0.5, 0.75 + 0.25 * math.sin(t * 5))
     lg.printf(p.name .. " — нажми", b.x - 160, b.y - b.r - 20, 200, "right")
   end
-  -- предметы: только иконки
-  for _, r in ipairs(V.invRects()) do
+  -- предметы: отделены чертой от валют, по нажатию — список
+  local rects, ix0 = V.invRects()
+  if #rects > 0 then
+    lg.setColor(0.85, 0.75, 0.58, 0.35)
+    lg.setLineWidth(2)
+    lg.line(ix0 - 13, my - 15, ix0 - 13, my + 15)
+  end
+  for _, r in ipairs(rects) do
+    if r.more then
+      lg.setColor(0.85, 0.75, 0.58, 0.18)
+      lg.circle("fill", r.x + r.w / 2, r.y + r.h / 2, r.w / 2)
+      lg.setFont(A.fonts.ui16b)
+      lg.setColor(0.95, 0.9, 0.8)
+      lg.printf("+" .. r.more, r.x - 4, r.y + r.h / 2 - A.fonts.ui16b:getHeight() / 2, r.w + 8, "center")
+    else
     local c = D.itemColor(r.it.id)
     local pop = V.invPop[r.it.id] or 0
     local glow = V.invGlow[r.it.id] or 0
@@ -945,8 +972,10 @@ function V.drawHud()
     D.itemIcon(r.it.id, 0, 0, math.min(r.w, r.h) - 6)
     if r.it.n > 1 then
       lg.setFont(A.fonts.ui12)
+      lg.setColor(0.05, 0.04, 0.05, 0.85)
+      lg.circle("fill", r.w / 2 - 3, r.h / 2 - 3, 8)
       lg.setColor(1, 1, 1)
-      lg.print(tostring(r.it.n), r.w / 2 - 6, r.h / 2 - 12)
+      lg.printf(tostring(r.it.n), r.w / 2 - 13, r.h / 2 - 11, 20, "center")
     end
     if glow > 0 then
       lg.setBlendMode("add")
@@ -955,6 +984,7 @@ function V.drawHud()
       lg.setBlendMode("alpha")
     end
     lg.pop()
+    end
   end
 end
 
@@ -1323,9 +1353,50 @@ local function sketchLine(x1, y1, x2, y2, dir, up)
   lg.polygon("fill", x2, y2, baseX - sy2 * HW, baseY + cx2 * HW, baseX + sy2 * HW, baseY - cx2 * HW)
 end
 
+-- список предметов: иконка, имя цветом редкости, короткое описание
+local function drawInventory()
+  lg.setColor(0.03, 0.025, 0.04, 0.94)
+  lg.rectangle("fill", 0, 0, A.W, A.H)
+  lg.setFont(A.fonts.px20)
+  lg.setColor(CG_[1], CG_[2], CG_[3])
+  lg.printf("Предметы", 0, 70, A.W, "center")
+  lg.setColor(CG_[1], CG_[2], CG_[3], 0.45)
+  lg.setLineWidth(1)
+  lg.line(A.W / 2 - 90, 112, A.W / 2 + 90, 112)
+  local items = V.s.items
+  local y = 132
+  local nf, df = A.fonts.ui16b, A.fonts.ui14
+  local tw = A.W - 120
+  if #items == 0 then
+    lg.setFont(df); lg.setColor(CS_[1], CS_[2], CS_[3])
+    lg.printf("Пока ничего нет", 0, y + 10, A.W, "center")
+  end
+  for _, it in ipairs(items) do
+    local def = G.Items.list[it.id]
+    local col = def.cursed and A.colors.cursed or RARITY_COL[def.rarity] or CW_
+    local _, wrap = df:getWrap(def.desc, tw)
+    local rh = math.max(52, nf:getHeight() + #wrap * df:getHeight() + 14)
+    local c = D.itemColor(it.id)
+    lg.setColor(c[1], c[2], c[3], 0.18)
+    lg.circle("fill", 52, y + 24, 22)
+    D.itemIcon(it.id, 52, y + 24, 38)
+    lg.setFont(nf)
+    lg.setColor(col[1], col[2], col[3])
+    lg.print(def.name .. (it.n > 1 and ("  ×" .. it.n) or ""), 90, y + 2)
+    lg.setFont(df)
+    lg.setColor(def.cursed and CR_[1] or 0.8, def.cursed and CR_[2] or 0.77, def.cursed and CR_[3] or 0.72)
+    lg.printf(def.desc, 90, y + 4 + nf:getHeight(), tw)
+    y = y + rh + 8
+  end
+  lg.setFont(A.fonts.ui14)
+  lg.setColor(0.7, 0.66, 0.6, 0.8)
+  lg.printf("Нажми, чтобы закрыть", 0, A.H - 60, A.W, "center")
+end
+
 function V.drawInfo()
   local info = V.info
   if not info then return end
+  if info.inv then drawInventory(); return end
   local sp = V.infoSpec(info)
   if not sp then V.info = nil; return end
   lg.setColor(0.03, 0.025, 0.04, 0.9)

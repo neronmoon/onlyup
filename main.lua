@@ -315,6 +315,20 @@ function love.update(dt)
   if app.opts.info and app.scene == "run" and app.state and not app.state.over then
     local w = app.opts.info
     if w == "hero" then V.info = { hero = true }
+    elseif w:match("^inv") then
+      -- для скриншота: добить инвентарь до N предметов
+      local want = tonumber(w:match(":(%d+)")) or 0
+      local ids = {}
+      for k in pairs(G.Items.list) do ids[#ids + 1] = k end
+      table.sort(ids)
+      local i = 1
+      while #app.state.items < want and ids[i] do
+        local has = false
+        for _, it in ipairs(app.state.items) do if it.id == ids[i] then has = true end end
+        if not has then app.state.items[#app.state.items + 1] = { id = ids[i], n = (#app.state.items % 3 == 0) and 2 or 1 } end
+        i = i + 1
+      end
+      if not w:match("^invbar") then V.info = { inv = true } end
     elseif w == "item" then if app.state.items[1] then V.info = { item = app.state.items[1] } end
     elseif not V.info then
       local kind, id = w:match("^([%w_]+):?([%w_]*)$")
@@ -634,7 +648,7 @@ function love.mousepressed(x, y, button, istouch)
   end
   -- нажатие на карту или предмет — экран с описанием
   local it = V.itemAt(vx, vy)
-  if it then V.info = { item = it.it }; V.infoT = love.timer.getTime(); return end
+  if it then V.info = { inv = true }; V.infoT = love.timer.getTime(); return end
   local card, r, c = V.cardAt(vx, vy)
   if card and card.kind ~= "path" and card.kind ~= "none" then V.info = { card = card, r = r, c = c }; V.infoT = love.timer.getTime() end
 end
