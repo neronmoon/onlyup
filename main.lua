@@ -42,6 +42,7 @@ local function parseArgs(args)
     elseif a == "--rewardshot" then o.rewardshot = true
     elseif a == "--sndbench" then o.sndbench = true
     elseif a == "--pathshot" then o.pathshot = args[i + 1]; i = i + 1
+    elseif a == "--info" then o.info = args[i + 1]; i = i + 1
     end
     i = i + 1
   end
@@ -290,7 +291,7 @@ function love.run()
     -- кадр анимации спрайтов сменился (8 к/с) — перерисовать
     local af = math.floor(love.timer.getTime() * 8)
     if af ~= app.af then app.af = af; app.dirty = true end
-    local need = app.dirty or (BG and BG.moving) or (app.scene == "run" and (V.animating() or V.tutorial)) or MU.animating() or app.opts.bot or app.opts.shots or app.perf
+    local need = app.dirty or (BG and BG.moving) or (app.scene == "run" and (V.animating() or V.tutorial or V.info)) or MU.animating() or app.opts.bot or app.opts.shots or app.perf
     if need and lg.isActive() then
       lg.origin()
       lg.clear(0, 0, 0)
@@ -310,6 +311,20 @@ function love.update(dt)
   SND.update(dt)
   if app.scene ~= "run" then SND.music("menu") end
   if app.drag then V.hero.rot = V.hero.rot * (1 - math.min(1, dt * 8)) end
+  -- --info hero|item|<kind>: держать открытым экран описания (для скриншотов)
+  if app.opts.info and app.scene == "run" and app.state and not app.state.over then
+    local w = app.opts.info
+    if w == "hero" then V.info = { hero = true }
+    elseif w == "item" then if app.state.items[1] then V.info = { item = app.state.items[1] } end
+    elseif not (V.info and V.info.card and V.info.card.kind == w) then
+      for r = 1, G.visibleRows(app.state) do
+        for c = 1, G.COLS do
+          local cd = app.state.board[r][c]
+          if cd.kind == w and not V.info then V.info = { card = cd, r = r, c = c } end
+        end
+      end
+    end
+  end
   if app.opts.rewardshot then
     if app.scene ~= "run" then startRun() end
     if MU.rw then
@@ -511,6 +526,7 @@ function love.draw()
     V.drawTooltips(app.mx, app.my)
     V.drawBanner()
     V.drawModal()
+    V.drawInfo()
     FX.drawOverlay(A.W, A.H)
     if app.state.over and not V.busy() then
       if MU.rw then MU.drawRewards() else drawOverOverlay() end
@@ -572,6 +588,8 @@ function love.mousepressed(x, y, button, istouch)
     elseif inRect(vx, vy, app.againRect) then app.scene = "menu" end
     return
   end
+  -- экран описания карты закрывается любым нажатием
+  if V.info then V.info = nil; return end
   if inRect(vx, vy, V.menuBtn) and not app.drag then app.scene = "menu"; return end
   if V.busy() then V.speed = 3; return end
   if s.pending then
@@ -586,14 +604,21 @@ function love.mousepressed(x, y, button, istouch)
   -- ход только перетаскиванием героя
   if V.hitHero(vx, vy) then
     T.cancel(V.hero)
-    app.drag = { ox = vx - V.hero.x, oy = vy - V.hero.y, lx = vx }
+    app.drag = { ox = vx - V.hero.x, oy = vy - V.hero.y, lx = vx, sx = vx, sy = vy }
     V.dragging = true
     T.to(V.hero, 0.12, { sx = 1.08, sy = 1.08 }, "outBack")
+    return
   end
+  -- нажатие на карту или предмет — экран с описанием
+  local it = V.itemAt(vx, vy)
+  if it then V.info = { item = it.it }; return end
+  local card, r, c = V.cardAt(vx, vy)
+  if card and card.kind ~= "path" and card.kind ~= "none" then V.info = { card = card, r = r, c = c } end
 end
 
 local function endDrag(vx, vy)
   if not app.drag then return end
+  local tap = math.abs(vx - app.drag.sx) < 12 and math.abs(vy - app.drag.sy) < 12
   app.drag = nil
   V.dragging = false
   local col = V.moveTargetAt(V.hero.x, V.hero.y, true)
@@ -607,8 +632,9 @@ local function endDrag(vx, vy)
       PF.save(app.profile)
     end
   else
-    -- мимо: пружиной назад
+    -- мимо: пружиной назад; просто нажал на героя — рассказ о нём
     T.to(V.hero, 0.35, { x = V.heroX(), y = V.rowY(0) }, "outElastic")
+    if tap and not app.state.pending and not app.state.over then V.info = { hero = true } end
   end
   app.dirty = true
 end
@@ -630,6 +656,7 @@ function love.keypressed(k)
     app.heroIdx = math.max(1, math.min(#app.heroes, app.heroIdx + (k == "left" and -1 or 1)))
     app.dirty = true
   end
+  if k == "escape" and app.scene == "run" and V.info then V.info = nil; app.dirty = true; return end
   if k == "escape" then
     if app.scene == "run" then
       if app.state.over then MU.rw = nil end

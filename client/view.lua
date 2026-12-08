@@ -713,19 +713,35 @@ end
 
 ---------------------------------------------------------------- отрисовка
 local zoneText = { front = "бьёт прямо вниз", fan = "бьёт веером (3 клетки)", lunge = "бьёт прямо, достаёт через ряд", passive = "сам не нападает" }
+local ST_INFO = {
+  poison = "Яд: каждый шаг −1 HP (броня не спасает), потом яд слабеет на 1.",
+  blind = "Слепота: не видно силы монстров. Слабеет на 1 с каждым шагом.",
+  powerless = "Бессилие: умение героя не работает. Слабеет на 1 с каждым шагом.",
+  stealth = "Скрытность: монстры тебя не бьют. Слабеет на 1 с каждым шагом.",
+  guard = "Защита: +1 брони каждый шаг. Слабеет на 1 с каждым шагом.",
+}
+V.ST_INFO = ST_INFO
+local TROPHY_INFO = "Трофеи (череп внизу экрана) дают за убитых монстров. Ими платят в Сундуке трофеев за редкие предметы."
 local kindText = {
-  potion = function(c) return "Зелье", "+" .. c.v .. " HP" end,
-  mana = function(c) return "Зелье маны", "+" .. c.v .. " маны" end,
-  shield = function(c) return "Щит", "Броня станет " .. c.v .. " (заменяет текущую)" end,
-  gold = function(c) return "Золото", "+" .. c.v .. " золота" end,
-  heart = function(c) return "Сердце", "+1 к макс. HP" end,
-  toxin = function(c) return "Ядовитая лужа", "Яд +" .. c.v end,
-  blade = function(c) return "Клинок", c.v .. " урона всем видимым врагам" end,
-  chest = function() return "Сундук", "Выбери 1 из 3 наград" end,
-  merchant = function() return "Торговец", "Купить предмет за золото" end,
-  trophy_chest = function() return "Сундук трофеев", "Редкие предметы за трофеи" end,
-  curse_chest = function() return "Проклятый сундук", "Проклятие + редкий предмет, или заплати 5 HP" end,
-  trace = function(c) local t = G.TRACES[c.id]; return t.name, t.desc .. "\nОсталось от врага, который ударил и ушёл." end,
+  potion = function(c) return "Зелье здоровья", "+" .. c.v .. " HP (не выше максимума)." end,
+  mana = function(c) return "Зелье маны", "+" .. c.v .. " маны.\nМана наполняет кольцо умения справа внизу. Кольцо заполнилось — нажми его, и герой применит умение." end,
+  shield = function(c) return "Щит", "Броня станет " .. c.v .. ". Щит не складывается с текущей бронёй, а заменяет её.\nБроня принимает удары раньше HP." end,
+  gold = function(c) return "Золото", "+" .. c.v .. " золота. Золото тратят у Торговца на предметы и лечение." end,
+  heart = function(c) return "Сердце", "+1 к максимуму HP." end,
+  toxin = function(c) return "Ядовитая лужа", "Наступишь — Яд +" .. c.v .. ".\n" .. ST_INFO.poison end,
+  blade = function(c) return "Клинок", "Наступишь — " .. c.v .. " урона всем видимым монстрам: слабые умрут, сильные ослабнут." end,
+  chest = function() return "Сундук", "Наступишь — выберешь 1 из 3 наград." end,
+  merchant = function() return "Торговец", "Наступишь — сможешь купить предметы и лечение за золото." end,
+  trophy_chest = function() return "Сундук трофеев", "Редкие предметы за трофеи.\n" .. TROPHY_INFO end,
+  curse_chest = function() return "Проклятый сундук", "Возьмёшь проклятие вместе с редким предметом — или заплатишь 5 HP и уйдёшь." end,
+  shrine = function() return "Портал", "Выход с этажа. Перед переходом выберешь благословение — постоянный бонус до конца забега." end,
+  trace = function(c)
+    local t = G.TRACES[c.id]
+    local d = t.desc
+    if t.fx == "trophy" then d = d .. "\n" .. TROPHY_INFO
+    elseif ST_INFO[t.fx or ""] then d = d .. "\n" .. ST_INFO[t.fx] end
+    return t.name, d .. "\nОсталось от монстра, который ударил и ушёл."
+  end,
 }
 
 function V.tooltipFor(card)
@@ -735,13 +751,14 @@ function V.tooltipFor(card)
     local reach = ({ front = "прямо перед тобой", fan = "перед тобой или по диагонали", lunge = "прямо перед тобой, даже через ряд" })[card.zone]
     local d
     if card.zone == "passive" then
-      d = "Мирный: сам не нападает. Шагнёшь на него — потеряешь " .. v .. " HP и убьёшь его."
+      d = "Сила " .. v .. ". Мирный: сам не нападает.\nШагнёшь на него — заплатишь " .. v .. " (сначала бронёй, остаток HP), убьёшь его и получишь " .. v .. " трофеев."
       if card.id == "totem" then d = d .. "\nПока он виден, другие враги усиливаются." end
     else
-      local tr = def.leaves == "puddle" and "ядовитую лужу" or (def.leaves and G.TRACES[def.leaves] and G.TRACES[def.leaves].name:lower()) or nil
-      d = "Агрессивный. Шагнёшь на него — потеряешь " .. v .. " HP (сначала уходит броня) и убьёшь его.\nОбойдёшь — ударит на " .. v .. ", если окажется " .. reach .. ", и уйдёт" .. (tr and (", оставив " .. tr) or "") .. "."
+      local tr = def.leaves == "puddle" and "ядовитую лужу" or (def.leaves and G.TRACES[def.leaves] and ("«" .. G.TRACES[def.leaves].name .. "»")) or nil
+      d = "Сила " .. v .. ". Агрессивный (скрещённые мечи на карте).\nШагнёшь на него — заплатишь " .. v .. " (сначала бронёй, остаток HP), убьёшь его и получишь " .. v .. " трофеев.\nОбойдёшь — ударит на " .. v .. ", если окажется " .. reach .. ", и уйдёт" .. (tr and (", оставив " .. tr) or "") .. "."
     end
-    if card.status then d = d .. "\nПри ударе: " .. statusNames[card.status] .. "." end
+    if card.status then d = d .. "\nЕго удар накладывает: " .. ST_INFO[card.status] end
+    d = d .. "\n\nСвоего урона у героя нет: монстра побеждаешь, расплачиваясь его силой."
     return def.name, d
   elseif card.kind == "boss" then
     local bd
@@ -1100,6 +1117,81 @@ function V.drawBanner()
   lg.setFont(A.fonts.ui14)
   lg.setColor(0.9, 0.6, 0.55, b.a)
   lg.printf(b.boss, 0, b.y + 66, A.W, "center")
+end
+
+---------------------------------------------------------------- экран «что это за карта»
+-- V.info = { card = c, r = row, c = col } | { item = it } | { hero = true }
+function V.infoText(info)
+  local s = V.s
+  if info.hero then
+    local h = s.hero
+    local p = G.Heroes.powers[h.power]
+    local d = "HP " .. h.hp .. " из " .. h.maxHp .. ". Кончатся — забег окончен.\n"
+      .. "Броня " .. h.armor .. ": принимает удары раньше HP.\n"
+      .. "Своего урона у героя нет: наступая на монстра, ты платишь его силой и убиваешь его.\n\n"
+      .. "Умение «" .. p.name .. "»: " .. p.desc .. " Стоит " .. G.powerCost(s) .. " маны — она наполняет кольцо справа внизу."
+    local st = {}
+    for _, k in ipairs({ "poison", "blind", "powerless", "stealth", "guard" }) do
+      if (h.st[k] or 0) > 0 then st[#st + 1] = ST_INFO[k] .. " Сейчас: " .. h.st[k] .. "." end
+    end
+    if #st > 0 then d = d .. "\n\n" .. table.concat(st, "\n") end
+    return G.Heroes.list[s.heroId].name, d
+  end
+  if info.item then
+    local def = G.Items.list[info.item.id]
+    local rar = def.cursed and "Проклятие" or ({ common = "Обычный предмет", rare = "Редкий предмет", legendary = "Легендарный предмет" })[def.rarity]
+    return def.name .. (info.item.n > 1 and (" ×" .. info.item.n) or ""), rar .. ".\n" .. def.desc
+  end
+  local card = info.card
+  local t, d = V.tooltipFor(card)
+  if not t then return nil end
+  if (V.disp.st.blind or 0) > 0 and card.kind == "enemy" then
+    t, d = "???", "Ты ослеплён и не видишь, кто это.\n" .. ST_INFO.blind
+  end
+  -- соседняя клетка: точный итог шага
+  if info.r == 1 and G.canMove(s, info.c) then
+    local pv = V.previewFor(info.c)
+    if pv and pv.hp then
+      local o
+      if pv.dead then o = "смерть"
+      elseif pv.hp < 0 then o = pv.hp .. " HP"
+      elseif pv.hp > 0 then o = "+" .. pv.hp .. " HP"
+      else o = "HP не изменится" end
+      if pv.armor and pv.armor ~= 0 and not pv.dead then o = o .. ", броня " .. (pv.armor > 0 and "+" or "") .. pv.armor end
+      d = d .. "\n\nШагнёшь сюда — итог хода вместе с ударами монстров: " .. o .. "."
+    end
+  end
+  return t, d
+end
+
+function V.drawInfo()
+  local info = V.info
+  if not info then return end
+  local t, d = V.infoText(info)
+  if not t then V.info = nil; return end
+  lg.setColor(0.03, 0.025, 0.04, 0.88)
+  lg.rectangle("fill", 0, 0, A.W, A.H)
+  local cy = 250
+  if info.hero then
+    local hv = V.hero
+    D.hero({ x = A.W / 2, y = cy, sx = 1.6, sy = 1.6, hp = V.disp.hp, maxHp = V.disp.maxHp, armor = V.disp.armor, st = V.disp.st }, t, V.s.heroId)
+  elseif info.item then
+    D.itemIcon(info.item.id, A.W / 2, cy, 150)
+  else
+    local wide = info.card.kind == "boss" or info.card.kind == "shrine"
+    local sc = wide and 1.05 or 1.6
+    D.card(info.card, { x = A.W / 2, y = cy, sx = sc, sy = sc, a = 1, blind = (V.disp.st.blind or 0) > 0 })
+  end
+  local y = cy + 190
+  lg.setFont(A.fonts.px20)
+  lg.setColor(1, 0.85, 0.45)
+  lg.printf(t, 30, y, A.W - 60, "center")
+  lg.setFont(A.fonts.ui16b)
+  lg.setColor(0.93, 0.9, 0.84)
+  lg.printf(d, 50, y + 50, A.W - 100, "left")
+  lg.setFont(A.fonts.ui14)
+  lg.setColor(0.7, 0.66, 0.6, 0.8)
+  lg.printf("Нажми, чтобы закрыть", 0, A.H - 60, A.W, "center")
 end
 
 function V.drawTooltips(mx, my)
