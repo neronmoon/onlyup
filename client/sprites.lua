@@ -27,7 +27,7 @@ S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_
 S.kind = {
   potion = "flask_big_red", mana = "flask_big_blue", toxin = "flask_big_green", gold = "coin",
   heart = "ui_heart_full", blade = "weapon_knight_sword", shield = "px_shield", chest = "chest_full_open",
-  trophy_chest = "chest_full_open", curse_chest = "chest_mimic_open", merchant = "dwarf_m", shrine = "angel",
+  trophy_chest = "chest_full_open", curse_chest = "chest_mimic_open", merchant = "dwarf_m", shrine = "portal",
 }
 S.item = {
   apple = "px_apple", rivets = "px_shield", soft_boots = "px_boots", candle = "px_candle",
@@ -165,6 +165,20 @@ function S.load()
           bx = acc[1], by = acc[2], bw = acc[3] - acc[1] + 1, bh = acc[4] - acc[2] + 1 }
       end
     end
+  end
+
+  -- портал (Ruxar «Portal», assets/portal): полоса кадров 56×56
+  do
+    local pd = love.image.newImageData("assets/portal/portal.png")
+    local pimg = lg.newImage(pd)
+    pimg:setFilter("nearest", "nearest")
+    local PW, PH = pd:getDimensions()
+    local acc, quads = { 999, 999, -1, -1 }, {}
+    for i = 0, PW / PH - 1 do
+      quads[#quads + 1] = lg.newQuad(i * PH, 0, PH, PH, PW, PH)
+      bboxOf(pd, i * PH, 0, PH, PH, acc)
+    end
+    defs.portal = { img = pimg, quads = quads, fw = PH, fh = PH, bx = acc[1], by = acc[2], bw = acc[3] - acc[1] + 1, bh = acc[4] - acc[2] + 1 }
   end
 
   -- свои иконки: собираем в один атлас

@@ -185,6 +185,7 @@ local frameCol = {
 
 local function cardKey(card)
   if card.kind == "item" then return "i:" .. card.id end
+  if card.kind == "trace" then return "t:" .. card.id end
   return card.kind
 end
 
@@ -196,6 +197,35 @@ local PAPER = { 0.89, 0.84, 0.73 }
 local INK = { 0.16, 0.12, 0.1 }
 local INK_RED = { 0.64, 0.14, 0.12 }
 
+-- Категории карт: свой цвет бумаги и подпись в углу, чтобы тип читался сразу.
+-- dark — тёмная бумага, на ней светлые числа и подписи.
+local CATS = {
+  monster = { paper = { 0.95, 0.93, 0.89 }, ink = INK, label = "МОНСТР" },
+  supply  = { paper = { 0.72, 0.8, 0.87 }, ink = INK },
+  item    = { paper = { 0.95, 0.83, 0.52 }, ink = INK, label = "ПРЕДМЕТ" },
+  find    = { paper = { 0.45, 0.32, 0.22 }, ink = { 0.97, 0.9, 0.78 }, dark = true, label = "НАХОДКА" },
+  hazard  = { paper = { 0.22, 0.29, 0.16 }, ink = { 0.9, 0.96, 0.78 }, dark = true, label = "ЛОВУШКА" },
+  remains = { paper = { 0.66, 0.64, 0.6 }, ink = INK, label = "ОСТАНКИ" },
+  portal  = { paper = { 0.22, 0.15, 0.3 }, ink = { 0.98, 0.9, 0.98 }, dark = true, label = "ПОРТАЛ" },
+}
+D.CATS = CATS
+local SUPPLY = { potion = true, mana = true, shield = true, gold = true, heart = true, blade = true }
+local FIND = { chest = true, trophy_chest = true, curse_chest = true, merchant = true }
+function D.category(card)
+  local k = card.kind
+  if k == "enemy" or k == "boss" then return "monster" end
+  if SUPPLY[k] then return "supply" end
+  if k == "item" then return "item" end
+  if FIND[k] then return "find" end
+  if k == "toxin" then return "hazard" end
+  if k == "shrine" then return "portal" end
+  if k == "trace" then
+    local fx = G.TRACES[card.id].fx
+    return (fx and fx ~= "trophy") and "hazard" or "remains"
+  end
+end
+local function catOf(card) return CATS[D.category(card) or "supply"] end
+
 local function newFaceCanvas(w, h)
   local cv = lg.newCanvas(w, h, { dpiscale = A.dpi or 1, msaa = love.system.getOS() == "Web" and 0 or 4 })
   lg.push("all")
@@ -206,16 +236,17 @@ local function newFaceCanvas(w, h)
   return cv
 end
 
-local function paper(w, h, seed)
-  lg.setColor(0.3, 0.24, 0.19)
+local function paper(w, h, seed, pc, dark)
+  pc = pc or PAPER
+  lg.setColor(0.3 * (dark and 0.5 or 1), 0.24 * (dark and 0.5 or 1), 0.19 * (dark and 0.5 or 1))
   roundRect("fill", 0, 0, w, h, 9)
-  lg.setColor(PAPER)
+  lg.setColor(pc)
   roundRect("fill", 1, 1, w - 2, h - 2, 8)
   -- зерно и лёгкая потёртость к краям
   local rng = love.math.newRandomGenerator(seed)
   for _ = 1, math.floor(w * h / 30) do
     local x, y = 3 + rng:random() * (w - 6), 3 + rng:random() * (h - 6)
-    lg.setColor(0.42, 0.33, 0.22, 0.04 + rng:random() * 0.06)
+    if dark then lg.setColor(1, 0.95, 0.85, 0.02 + rng:random() * 0.04) else lg.setColor(0.42, 0.33, 0.22, 0.04 + rng:random() * 0.06) end
     lg.rectangle("fill", x, y, 1, 1)
   end
   lg.setLineWidth(3)
@@ -223,9 +254,9 @@ local function paper(w, h, seed)
   roundRect("line", 2.5, 2.5, w - 5, h - 5, 7)
 end
 
-local function makeFace(w, h, col, seed)
+local function makeFace(w, h, col, seed, cat)
   local cv = newFaceCanvas(w, h)
-  paper(w, h, seed)
+  paper(w, h, seed, cat and cat.paper, cat and cat.dark)
   -- тонкая цветная линия по бумаге
   lg.setLineWidth(1)
   lg.setColor(col[1], col[2], col[3], 0.45)
@@ -271,7 +302,7 @@ local function getFace(card, w, h)
   if img then return img end
   local seed = 0
   for i = 1, #key do seed = (seed * 31 + key:byte(i)) % 100000 end
-  img = makeFace(w, h, typeCol(card), seed + 1)
+  img = makeFace(w, h, typeCol(card), seed + 1, card.kind ~= "hero" and catOf(card) or nil)
   cache[key] = img
   return img
 end
@@ -320,13 +351,13 @@ function icons.fang(c, s)
   lg.rectangle("fill", -6 * s, 23 * s, 12 * s, 14 * s)
   lg.pop()
 end
-local function suit(kind, x, y, a, size)
+local function suit(kind, x, y, a, size, over)
   local sd = SUITS[kind]
   if not sd then return end
   local sc = (size or 15) / 70
   lg.push()
   lg.translate(x, y)
-  local c = sd[2]
+  local c = over or sd[2]
   -- icons.* красят через rgb без альфы; альфа карты учитывается через цвет
   icons[sd[1]]({ c[1], c[2], c[3] }, sc)
   lg.pop()
@@ -362,14 +393,15 @@ local function index(txt, x, y, ink, a, big)
   return f:getWidth(txt)
 end
 
-local function cardLabel(label, w, h, a)
+local function cardLabel(label, w, h, a, ink)
+  ink = ink or INK
   local lf = A.fonts.ui14
   local avail = w - 48
   if lf:getWidth(label) > avail then lf = A.fonts.ui12 end
   local lw = lf:getWidth(label)
   local k = math.min(1, avail / lw)
   lg.setFont(lf)
-  lg.setColor(INK[1], INK[2], INK[3], a)
+  lg.setColor(ink[1], ink[2], ink[3], a)
   lg.print(label, -lw * k / 2, h / 2 - BOT / 2 - lf:getHeight() * k / 2 - 1, 0, k, k)
 end
 D.getFace = getFace
@@ -385,7 +417,7 @@ local function spriteFor(card)
 end
 D.spriteFor = spriteFor
 
-local function zoneMarks(card, w, h, a)
+local function zoneMarks(card, w, h, a, ink)
   if card.kind ~= "enemy" then return end
   -- значок «нападает сам»: у мирных его нет
   if card.zone ~= "passive" then
@@ -393,7 +425,7 @@ local function zoneMarks(card, w, h, a)
     S.draw(S.aggro, w / 2 - 22, h / 2 - D.BOT - 4, { scale = 2 })
   end
   local cx, y = 0, h / 2 - D.BOT - 9
-  lg.setColor(0.6, 0.16, 0.13, a)
+  if ink then lg.setColor(ink[1], ink[2], ink[3], 0.8 * a) else lg.setColor(0.6, 0.16, 0.13, a) end
   local function arrow(dx, dy)
     -- пиксельная стрелка вниз
     local x0, y0 = math.floor(cx + dx), math.floor(y + dy)
@@ -556,6 +588,7 @@ function D.card(card, o)
   lg.setColor(1, 1, 1, a)
   lg.draw(face, fx, fy)
   local col = typeCol(card)
+  local cat = catOf(card)
 
   -- картинка в окне
   local name, tint = spriteFor(card)
@@ -566,13 +599,14 @@ function D.card(card, o)
     local lo, hi = 3, 5
     if wide then maxW, lo, hi = 200, 3, 4 end
     if card.kind == "enemy" then hi = 6 end
+    if name == "portal" then lo, hi = 1, 2 end
     local sc = S.fit(name, maxW, ground - top, lo, hi)
     local still = (card.kind == "chest" or card.kind == "trophy_chest" or card.kind == "curse_chest" or card.kind == "gold") and 1 or nil
     lg.setColor(0.35, 0.25, 0.15, 0.25 * a)
     local sw = (S.defs[name] and S.defs[name].bw or 10) * sc * 0.45
     lg.ellipse("fill", 0, ground, sw, 4)
     if tint then lg.setColor(tint[1], tint[2], tint[3], a) else lg.setColor(1, 1, 1, a) end
-    S.draw(name, 0, ground, { scale = sc, t = t, phase = S.phase(card), frame = still })
+    S.draw(name, 0, ground, { scale = sc, t = t, phase = S.phase(card), frame = still, fps = name == "portal" and 14 or nil })
     if card.kind == "trophy_chest" then
       lg.setColor(1, 1, 1, a)
       S.draw("skull", 0, ground - 26, { scale = 3 })
@@ -602,24 +636,32 @@ function D.card(card, o)
     local big = card.kind == "boss" and not o.narrow
     local plus = (card.kind == "potion" or card.kind == "mana" or card.kind == "gold" or card.kind == "heart") and vt ~= "?"
     plus = plus or tfx == "trophy"
-    local tw = index((plus and "+" or "") .. vt, fx + 13, fy + TOP / 2 + 2, inkFor(sk), a, big)
+    local tw = index((plus and "+" or "") .. vt, fx + 13, fy + TOP / 2 + 2, cat.dark and cat.ink or inkFor(sk), a, big)
+    local over = cat.dark and cat.ink or nil
     if big then
-      suit(sk, fx + 13 + tw + 18, fy + TOP / 2 + 2, a, 28)
+      suit(sk, fx + 13 + tw + 18, fy + TOP / 2 + 2, a, 28, over)
     else
-      suit(sk, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16)
+      suit(sk, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16, over)
     end
   end
-  corners(w, h, col, a, vt ~= nil, hasStatus)
+  corners(w, h, cat.dark and cat.ink or col, a, vt ~= nil, cat.label ~= nil)
+  -- подпись категории в правом верхнем углу
+  if cat.label then
+    local f = A.fonts.px8
+    lg.setFont(f)
+    lg.setColor(cat.ink[1], cat.ink[2], cat.ink[3], 0.7 * a)
+    lg.printf(cat.label, w / 2 - 110, fy + TOP / 2 + 2 - f:getHeight() / 2, 100, "right")
+  end
   if hasStatus then
     -- кружок с иконкой: «при ударе накладывает»
     local sc = ST_COL[hasStatus] or { 0.5, 0.5, 0.5 }
     lg.setColor(sc[1], sc[2], sc[3], a)
-    lg.circle("fill", w / 2 - 17, fy + TOP / 2 + 2, 10)
-    statusIcon(hasStatus, w / 2 - 17, fy + TOP / 2 + 2, 6, a)
+    lg.circle("fill", w / 2 - 17, fy + TOP + 14, 10)
+    statusIcon(hasStatus, w / 2 - 17, fy + TOP + 14, 6, a)
   end
   local label = labelFor(card)
-  if label then cardLabel(label, w, h, a) end
-  zoneMarks(card, w, h, a)
+  if label then cardLabel(label, w, h, a, cat.ink) end
+  zoneMarks(card, w, h, a, cat.dark and cat.ink or nil)
   lg.pop()
 end
 

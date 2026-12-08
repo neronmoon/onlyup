@@ -849,22 +849,9 @@ function V.drawHud()
   end
   -- нижняя строка 1: мана (значок + камни), золото, трофеи
   local my = 893
-  D.suit("mana", 26, my, 1, 16)
-  for i = 1, d.maxMana do
-    local x = 46 + (i - 1) * 19
-    if i <= d.mana then
-      lg.setColor(0.32, 0.55, 1)
-      lg.circle("fill", x, my, 6.5)
-      lg.setColor(0.75, 0.88, 1, 0.8)
-      lg.circle("fill", x - 2, my - 2, 2)
-    else
-      lg.setColor(0.32, 0.4, 0.6, 0.5)
-      lg.setLineWidth(1.5)
-      lg.circle("line", x, my, 5.5)
-    end
-  end
+  -- мана видна только в кольце умения (справа)
   lg.setFont(A.fonts.hud20)
-  local gx = 46 + d.maxMana * 19 + 14
+  local gx = 30
   D.suit("gold", gx, my + 1, 1, 18)
   lg.setColor(1, 0.84, 0.4)
   lg.print(tostring(d.gold), gx + 14, my - 13)
@@ -889,20 +876,39 @@ function V.drawHud()
   lg.setLineWidth(3)
   lg.setColor(0.25, 0.22, 0.3)
   lg.circle("line", b.x, b.y, b.r - 4)
-  local prog = math.min(1, d.mana / math.max(1, cost))
-  if prog > 0 then
-    if can then lg.setColor(0.95, 0.78, 0.4, 0.85 + 0.15 * math.sin(t * 4)) else lg.setColor(0.42, 0.55, 0.95) end
-    lg.arc("line", "open", b.x, b.y, b.r - 4, -math.pi / 2, -math.pi / 2 + prog * math.pi * 2, 48)
+  -- кольцо из делений по цене умения: каждое деление — единица маны
+  do
+    local n = math.max(1, cost)
+    local have = math.min(n, math.floor(d.mana + 0.001))
+    local gap = n > 1 and 0.16 or 0
+    local seg = math.pi * 2 / n
+    lg.setLineWidth(5)
+    for i = 1, n do
+      local a0 = -math.pi / 2 + (i - 1) * seg + gap / 2
+      local a1 = a0 + seg - gap
+      if i <= have then
+        if can then lg.setColor(0.95, 0.78, 0.4, 0.85 + 0.15 * math.sin(t * 4)) else lg.setColor(0.42, 0.6, 1) end
+      else
+        lg.setColor(0.25, 0.27, 0.38)
+      end
+      lg.arc("line", "open", b.x, b.y, b.r - 4, a0, a1, 24)
+    end
   end
   -- иконка умения; готово — светится и подписано «нажми»
   if can then
     lg.setColor(1, 0.85, 0.4, 0.18 + 0.1 * math.sin(t * 4))
     lg.circle("fill", b.x, b.y, b.r - 7)
   end
-  D.powerIcon(s.hero.power, b.x, b.y - 6, 17, can and 1 or 0.45)
-  lg.setFont(A.fonts.ui12)
-  lg.setColor(0.6, 0.7, 1, can and 1 or 0.7)
-  lg.printf(math.min(d.mana, cost) .. "/" .. cost, b.x - b.r, b.y + 13, b.r * 2, "center")
+  D.powerIcon(s.hero.power, b.x, b.y, 19, can and 1 or 0.45)
+  -- маны хватает на несколько применений — маленький счётчик
+  local charges = cost > 0 and math.floor(d.mana / cost) or 0
+  if charges >= 2 then
+    lg.setColor(0.95, 0.78, 0.4)
+    lg.circle("fill", b.x + b.r * 0.72, b.y - b.r * 0.72, 11)
+    lg.setFont(A.fonts.ui12)
+    lg.setColor(0.1, 0.07, 0.05)
+    lg.printf("×" .. charges, b.x + b.r * 0.72 - 14, b.y - b.r * 0.72 - 8, 28, "center")
+  end
   lg.setFont(A.fonts.ui12)
   if can then
     lg.setColor(1, 0.88, 0.5, 0.75 + 0.25 * math.sin(t * 5))

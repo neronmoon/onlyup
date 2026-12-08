@@ -1,0 +1,3 @@
+«Portal» by Ruxar — https://ruxar.itch.io/portal
+Author's terms on the page: "Free pixel art portal to use in free or commercial games no credit required."
+Modification: frames downscaled from 700×700 to the native 100×100 pixel grid, cropped to 56×56 around the ring and packed into one strip (portal.png, 41 frames).
