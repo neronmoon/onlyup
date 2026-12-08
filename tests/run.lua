@@ -56,6 +56,54 @@ test("boss takes effect damage but survives at 1", function()
   eq(boss.v, 1, "boss not killed by effects")
 end)
 
+test("every item works in random games", function()
+  local ids = {}
+  for id in pairs(G.Items.list) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for i, id in ipairs(ids) do
+    local s = G.new({ seed = 100 + i })
+    G.addItem(s, id); G.addItem(s, id)
+    local rng = RNG.new(i)
+    for _ = 1, 60 do
+      if s.over then break end
+      local l = G.legal(s)
+      if #l == 0 then break end
+      local ok, err = pcall(G.act, s, l[RNG.int(rng, 1, #l)])
+      if not ok then error(id .. ": " .. tostring(err)) end
+    end
+  end
+end)
+
+test("sets activate at 2 and 4 items", function()
+  local s = G.new({ seed = 2 })
+  s.items = {}
+  eq(G.mod(s, "bladeBonus"), 0)
+  G.addItem(s, "throwing_knife"); G.addItem(s, "flint")
+  eq(G.mod(s, "bladeBonus"), 1, "2-piece")
+  G.addItem(s, "hungry_blade"); G.addItem(s, "hunter_bow")
+  eq(G.mod(s, "bladeRepeat"), 1, "4-piece")
+end)
+
+test("twin rune repeats power, blood seal pays with hp", function()
+  local s = G.new({ seed = 3 }); blank(s)
+  s.items = {}
+  local boss = { kind = "boss", id = "rat_king", v = 20, name = "B" }
+  s.board[2] = { boss, boss, boss }
+  s.hero.power = "spark"; s.hero.mana = 4
+  G.addItem(s, "twin_rune")
+  G.act(s, { type = "power" })
+  eq(boss.v, 16, "spark twice")
+  G.addItem(s, "blood_seal")
+  s.hero.mana = 0; s.hero.hp = 14; s.hero.maxHp = 14
+  eq(G.canUsePower(s), true)
+end)
+
+test("rarity tiers all present", function()
+  local c = {}
+  for _, d in pairs(G.Items.list) do if not d.cursed then c[d.rarity] = (c[d.rarity] or 0) + 1 end end
+  for _, r in ipairs({ "common", "rare", "epic", "legendary" }) do if not c[r] or c[r] < 5 then error("few " .. r) end end
+end)
+
 test("rng deterministic", function()
   local a, b = RNG.new(42), RNG.new(42)
   for i = 1, 100 do eq(RNG.int(a, 1, 1000), RNG.int(b, 1, 1000)) end

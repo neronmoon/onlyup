@@ -4,7 +4,7 @@ local Items = require("core.data.items")
 
 local B = {}
 
-local rarityScore = { common = 6, rare = 10, legendary = 16 }
+local rarityScore = { common = 6, rare = 10, epic = 13, legendary = 16 }
 
 local function evaluate(s)
   if s.over then return s.won and 1e6 or -1e6 + s.level.idx * 1000 end

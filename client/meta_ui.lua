@@ -87,7 +87,7 @@ end
 local function rewardInfo(r)
   if not r then return nil end
   if r.hero then return "Герой: " .. G.Heroes.list[r.hero].name, D.S.hero[r.hero], true end
-  if r.item then return G.Items.list[r.item].name, D.S.item[r.item] or "px_gem" end
+  if r.item then return G.Items.list[r.item].name, D.itemSprite(r.item) or "px_gem" end
 end
 MU.rewardInfo = rewardInfo
 

@@ -1173,8 +1173,10 @@ local CB_ = { 0.5, 0.62, 1 }       -- польза / магия
 local CR_ = { 0.95, 0.38, 0.32 }   -- вред
 local CG_ = { 0.86, 0.72, 0.42 }   -- пояснение
 local CS_ = { 0.6, 0.58, 0.55 }    -- служебное
-local RARITY_COL = { common = { 0.93, 0.91, 0.86 }, rare = { 0.98, 0.85, 0.32 }, legendary = { 0.95, 0.6, 0.22 } }
-local ZONE_SHORT = { front = "Бьёт только прямо вниз (красная клетка)", fan = "Бьёт прямо и наискосок (красные клетки)", lunge = "Бьёт вниз через ряд" }
+-- цвета редкости как в ММО: зелёный, синий, фиолетовый, оранжевый
+local RARITY_COL = { common = { 0.3, 0.85, 0.3 }, rare = { 0.3, 0.6, 1.0 }, epic = { 0.72, 0.4, 1.0 }, legendary = { 1.0, 0.55, 0.1 } }
+local RARITY_NAME = { common = "Необычный предмет", rare = "Редкий предмет", epic = "Эпический предмет", legendary = "Легендарный предмет" }
+local ZONE_SHORT = { front = "Бьёт прямо, если пройти мимо", fan = "Бьёт прямо и наискосок, если пройти мимо", lunge = "Бьёт через ряд, если пройти мимо" }
 
 -- склонение: 1 трофей, 2 трофея, 5 трофеев
 local function plural(n, one, few, many)
@@ -1199,7 +1201,7 @@ function V.infoSpec(info)
   local function call(at, text, side) sp.call[#sp.call + 1] = { at = at, text = text, side = side or (at[1] < 0 and "L" or "R") } end
   local function line(t, col) sp.lines[#sp.lines + 1] = { t, col or CW_ } end
   local function gap() sp.lines[#sp.lines + 1] = { "", CW_, gap = true } end
-  local RAR = { common = "Обычный предмет", rare = "Редкий предмет", legendary = "Легендарный предмет" }
+  local RAR = RARITY_NAME
 
   if info.hero then
     local hh = s.hero
@@ -1250,8 +1252,7 @@ function V.infoSpec(info)
     call(P.value, "Сила: урон")
     line("При встрече: −" .. v .. " брони и здоровья", CR_)
     if card.zone ~= "passive" then
-      call(P.arrows, ZONE_SHORT[card.zone] or "Клетки удара", "L")
-      call(P.swords, "Агрессивный")
+      call(P.swords, ZONE_SHORT[card.zone] or "Бьёт, если пройти мимо")
       line("Удар по проходящим мимо: −" .. v, CR_)
     end
     if card.status then
@@ -1369,20 +1370,36 @@ local function sketchLine(x1, y1, x2, y2, dir, up)
   lg.polygon("fill", x2, y2, baseX - sy2 * HW, baseY + cx2 * HW, baseX + sy2 * HW, baseY - cx2 * HW)
 end
 
--- список предметов: иконка, имя цветом редкости, короткое описание
+-- список предметов: иконка, имя цветом редкости, короткое описание; ниже — наборы.
+-- Длинный список прокручивается перетаскиванием (V.invScroll).
+V.invScroll = 0
+local function invContentHeight()
+  local nf, df = A.fonts.ui16b, A.fonts.ui14
+  local tw = A.W - 120
+  local h = 0
+  for _, it in ipairs(V.s.items) do
+    local def = G.Items.list[it.id]
+    local _, wrap = df:getWrap(def.desc, tw)
+    h = h + math.max(52, nf:getHeight() + #wrap * df:getHeight() + 14) + 8
+  end
+  local sets = {}
+  for _, id in ipairs(G.Items.setOrder) do if G.setCount(V.s, id) > 0 then sets[#sets + 1] = id end end
+  if #sets > 0 then h = h + 50 + #sets * 70 end
+  return h
+end
+function V.invMaxScroll()
+  return math.max(0, invContentHeight() - (A.H - 132 - 90))
+end
+
 local function drawInventory()
   lg.setColor(0.03, 0.025, 0.04, 0.94)
   lg.rectangle("fill", 0, 0, A.W, A.H)
-  lg.setFont(A.fonts.px20)
-  lg.setColor(CG_[1], CG_[2], CG_[3])
-  lg.printf("Предметы", 0, 70, A.W, "center")
-  lg.setColor(CG_[1], CG_[2], CG_[3], 0.45)
-  lg.setLineWidth(1)
-  lg.line(A.W / 2 - 90, 112, A.W / 2 + 90, 112)
   local items = V.s.items
-  local y = 132
   local nf, df = A.fonts.ui16b, A.fonts.ui14
   local tw = A.W - 120
+  V.invScroll = math.max(0, math.min(V.invScroll, V.invMaxScroll()))
+  lg.setScissor(0, 120 * (lg.getWidth() / A.W), lg.getWidth(), (A.H - 120 - 80) * (lg.getHeight() / A.H))
+  local y = 132 - V.invScroll
   if #items == 0 then
     lg.setFont(df); lg.setColor(CS_[1], CS_[2], CS_[3])
     lg.printf("Пока ничего нет", 0, y + 10, A.W, "center")
@@ -1393,14 +1410,16 @@ local function drawInventory()
     local _, wrap = df:getWrap(def.desc, tw)
     local rh = math.max(52, nf:getHeight() + #wrap * df:getHeight() + 14)
     local c = D.itemColor(it.id)
-    lg.setColor(c[1], c[2], c[3], 0.18)
+    lg.setColor(c[1], c[2], c[3], 0.22)
     lg.circle("fill", 52, y + 24, 22)
+    lg.setLineWidth(2)
+    lg.setColor(col[1], col[2], col[3], 0.8)
+    lg.circle("line", 52, y + 24, 22)
     D.itemIcon(it.id, 52, y + 24, 38)
     lg.setFont(nf)
     lg.setColor(col[1], col[2], col[3])
     lg.print(def.name, 90, y + 2)
     if it.n > 1 then
-      -- количество: значок на иконке и «×N» после имени
       lg.setColor(0.95, 0.78, 0.4)
       lg.circle("fill", 70, y + 42, 10)
       lg.setFont(A.fonts.ui12)
@@ -1415,9 +1434,54 @@ local function drawInventory()
     lg.printf(def.desc, 90, y + 4 + nf:getHeight(), tw)
     y = y + rh + 8
   end
+  -- наборы: сколько собрано и какие бонусы действуют
+  local sets = {}
+  for _, id in ipairs(G.Items.setOrder) do if G.setCount(V.s, id) > 0 then sets[#sets + 1] = id end end
+  if #sets > 0 then
+    y = y + 10
+    lg.setFont(A.fonts.px14 or nf)
+    lg.setColor(CG_[1], CG_[2], CG_[3])
+    lg.printf("Наборы", 0, y, A.W, "center")
+    y = y + 40
+    for _, id in ipairs(sets) do
+      local st = G.Items.sets[id]
+      local cnt = G.setCount(V.s, id)
+      lg.setFont(nf)
+      lg.setColor(0.95, 0.85, 0.5)
+      lg.print("«" .. st.name .. "»  " .. cnt .. " / 4", 40, y)
+      y = y + nf:getHeight() + 2
+      lg.setFont(df)
+      for _, b in ipairs(st.bonuses) do
+        local on = cnt >= b.need
+        if on then lg.setColor(CB_[1], CB_[2], CB_[3]) else lg.setColor(0.5, 0.48, 0.45) end
+        lg.print(b.need .. ": " .. b.desc, 56, y)
+        y = y + df:getHeight() + 2
+      end
+      y = y + 12
+    end
+  end
+  lg.setScissor()
+  -- шапка поверх прокрутки
+  lg.setColor(0.03, 0.025, 0.04, 1)
+  lg.rectangle("fill", 0, 0, A.W, 120)
+  lg.setFont(A.fonts.px20)
+  lg.setColor(CG_[1], CG_[2], CG_[3])
+  lg.printf("Предметы", 0, 70, A.W, "center")
+  lg.setColor(CG_[1], CG_[2], CG_[3], 0.45)
+  lg.setLineWidth(1)
+  lg.line(A.W / 2 - 90, 112, A.W / 2 + 90, 112)
+  if V.invMaxScroll() > 0 then
+    -- полоса прокрутки
+    local top, hgt = 132, A.H - 132 - 90
+    local frac = hgt / (hgt + V.invMaxScroll())
+    local bh = math.max(30, hgt * frac)
+    local by = top + (hgt - bh) * (V.invScroll / V.invMaxScroll())
+    lg.setColor(0.85, 0.75, 0.58, 0.35)
+    lg.rectangle("fill", A.W - 10, by, 4, bh, 2, 2)
+  end
   lg.setFont(A.fonts.ui14)
   lg.setColor(0.7, 0.66, 0.6, 0.8)
-  lg.printf("Нажми, чтобы закрыть", 0, A.H - 60, A.W, "center")
+  lg.printf("Нажми, чтобы закрыть · листай пальцем", 0, A.H - 60, A.W, "center")
 end
 
 function V.drawInfo()
@@ -1505,7 +1569,7 @@ function V.drawTooltips(mx, my)
   local it = mx and V.itemAt(mx, my)
   if it then
     local def = G.Items.list[it.it.id]
-    local rar = def.cursed and "Проклятие" or ({ common = "Обычный", rare = "Редкий", legendary = "Легендарный" })[def.rarity]
+    local rar = def.cursed and "Проклятие" or ({ common = "Необычный", rare = "Редкий", epic = "Эпический", legendary = "Легендарный" })[def.rarity]
     drawTooltip(def.name .. (it.it.n > 1 and (" ×" .. it.it.n) or ""), rar .. ". " .. def.desc, it.x + it.w / 2, it.y)
     return
   end

@@ -580,9 +580,24 @@ local function ghost(istouch)
   return app.lastTouch ~= nil and now - app.lastTouch < 1.0
 end
 
+function love.wheelmoved(dx, dy)
+  if V.info and V.info.inv then
+    V.invScroll = math.max(0, math.min(V.invMaxScroll(), V.invScroll - dy * 40))
+    app.dirty = true
+  end
+end
+
 function love.mousemoved(x, y, dx, dy, istouch)
   if ghost(istouch) then return end
   local vx, vy = toVirtual(x, y)
+  -- прокрутка списка предметов пальцем
+  if app.invDrag then
+    local d = vy - app.invDrag.y
+    if math.abs(d) > 8 then app.invDrag.moved = true end
+    V.invScroll = math.max(0, math.min(V.invMaxScroll(), app.invDrag.s - d))
+    app.dirty = true
+    return
+  end
   app.mx, app.my = vx, vy
   if app.scene == "menu" then MU.moveMenu(vx, vy) end
   if app.scene == "run" and app.drag then
@@ -631,6 +646,8 @@ function love.mousepressed(x, y, button, istouch)
   end
   -- экран описания карты закрывается любым нажатием
   if V.info then
+    -- список предметов: нажатие может начать прокрутку, закрываем на отпускании
+    if V.info.inv then app.invDrag = { y = vy, s = V.invScroll, moved = false }; return end
     -- защита от двойного события одного касания
     if love.timer.getTime() - (V.infoT or 0) > 0.3 then V.info = nil end
     return
@@ -687,6 +704,13 @@ end
 function love.mousereleased(x, y, button, istouch)
   if ghost(istouch) then return end
   local vx, vy = toVirtual(x, y)
+  if app.invDrag then
+    local moved = app.invDrag.moved
+    app.invDrag = nil
+    if not moved and love.timer.getTime() - (V.infoT or 0) > 0.3 then V.info = nil; V.invScroll = 0 end
+    app.dirty = true
+    return
+  end
   if app.scene == "menu" then
     if MU.releaseMenu(vx, vy) then SND.play("click", 0.6, 1.2); PL.haptic("select") end
     app.dirty = true

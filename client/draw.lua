@@ -412,35 +412,19 @@ local function spriteFor(card)
   if k == "enemy" then return S.enemy[card.id] end
   if k == "trace" then return S.trace[card.id] end
   if k == "boss" then local b = S.boss[card.id] or { "big_demon" }; return b[1], b[2] end
-  if k == "item" then return S.item[card.id] or "px_gem", (not S.item[card.id]) and D.itemColor(card.id) or nil end
+  if k == "item" then local n = D.itemSprite(card.id); return n or "px_gem", (not n) and D.itemColor(card.id) or nil end
   return S.kind[k]
 end
 D.spriteFor = spriteFor
 
+-- значок удара в правом нижнем углу (иконки пака pbarry): копьё — бьёт только прямо,
+-- залп стрел — прямо и наискосок, лук — через ряд. У мирных значка нет.
+local ZONE_ICON = { front = "sk_4_1", fan = "sk_4_4", lunge = "sk_4_5" }
+D.ZONE_ICON = ZONE_ICON
 local function zoneMarks(card, w, h, a, ink)
-  if card.kind ~= "enemy" then return end
-  -- значок «нападает сам»: у мирных его нет
-  if card.zone ~= "passive" then
-    lg.setColor(1, 1, 1, a)
-    S.draw(S.aggro, w / 2 - 22, h / 2 - D.BOT - 4, { scale = 2 })
-  end
-  -- схема удара: три клетки под монстром (наискосок влево, прямо, наискосок вправо);
-  -- красные — куда он бьёт. У мирных схемы нет.
-  if card.zone == "passive" then return end
-  local cw, ch, gap = 13, 15, 3
-  local y = h / 2 - D.BOT - 4 - ch
-  local hit = card.zone == "fan" and { true, true, true } or { false, true, false }
-  for i = 1, 3 do
-    local x = (i - 2) * (cw + gap) - cw / 2
-    if hit[i] then
-      lg.setColor(0.72, 0.16, 0.13, a)
-      lg.rectangle("fill", x, y, cw, ch, 2, 2)
-    else
-      lg.setColor(0.45, 0.38, 0.33, 0.55 * a)
-      lg.setLineWidth(1.2)
-      lg.rectangle("line", x + 0.6, y + 0.6, cw - 1.2, ch - 1.2, 2, 2)
-    end
-  end
+  if card.kind ~= "enemy" or card.zone == "passive" then return end
+  lg.setColor(1, 1, 1, a)
+  S.draw(ZONE_ICON[card.zone] or S.aggro, w / 2 - 22, h / 2 - D.BOT - 2, { scale = 2 })
 end
 
 
@@ -594,7 +578,7 @@ function D.card(card, o)
   local name, tint = spriteFor(card)
   if name then
     -- картинка по центру окна (у монстра снизу место под схему удара)
-    local bottom = h / 2 - BOT - (card.kind == "enemy" and 22 or 6)
+    local bottom = h / 2 - BOT - 6
     local top = fy + TOP + 4
     local maxW = w - 26
     local lo, hi = 3, 5
@@ -680,11 +664,14 @@ function D.hero(o, heroName, heroId)
   local name = base
   if (o.flash or 0) > 0.15 and S.has(base .. "_hit") then name = base .. "_hit"
   elseif o.run and S.has(base .. "_run") then name = base .. "_run" end
-  local ground = h / 2 - BOT - 5
+  -- без подписи имени: герой по центру карты под строкой здоровья
+  local top, bottom = fy + TOP + 4, h / 2 - 10
+  local hsc = S.fit(base, w - 30, bottom - top, 3, 5)
+  local ground = math.floor(top + (bottom - top + S.defs[base].bh * hsc) / 2 + 0.5)
   lg.setColor(0.35, 0.25, 0.15, 0.25)
   lg.ellipse("fill", 0, ground, 26, 4)
   lg.setColor(1, 1, 1)
-  S.draw(name, 0, ground, { scale = S.fit(base, w - 30, h - TOP - BOT - 10, 3, 5), t = t, fps = o.run and 12 or 7 })
+  S.draw(name, 0, ground, { scale = hsc, t = t, fps = o.run and 12 or 7 })
   if (o.flash or 0) > 0 then
     lg.setBlendMode("add")
     lg.setColor(1, 0.3, 0.3, o.flash * 0.6)
@@ -744,9 +731,6 @@ function D.hero(o, heroName, heroId)
       cy = cy + 26
     end
   end
-  pip(fx + 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
-  pip(w / 2 - 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
-  cardLabel(heroName, w, h, 1)
   lg.pop()
 end
 
@@ -760,9 +744,15 @@ function D.icon(name, x, y, size, tint, a)
 end
 
 -- иконка предмета
+-- спрайт предмета: явная таблица S.item, иначе поле icon в данных предмета
+function D.itemSprite(id)
+  local def = G.Items.list[id]
+  return S.item[id] or (def and def.icon)
+end
+
 function D.itemIcon(id, x, y, size, a)
-  local n = S.item[id] or "px_gem"
-  D.icon(n, x, y, size, (not S.item[id]) and D.itemColor(id) or nil, a)
+  local n = D.itemSprite(id)
+  D.icon(n or "px_gem", x, y, size, (not n) and D.itemColor(id) or nil, a)
 end
 
 return D

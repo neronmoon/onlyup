@@ -41,12 +41,37 @@ function G.curseCount(s)
   return c
 end
 
+-- наборы: разные предметы одного набора дают бонусы на 2 и 4 предметах
+function G.setCount(s, set)
+  local n = 0
+  for i = 1, #s.items do if Items.list[s.items[i].id].set == set then n = n + 1 end end
+  return n
+end
+
+function G.activeSetBonuses(s)
+  local out = {}
+  if not Items.sets then return out end
+  local counts = {}
+  for i = 1, #s.items do
+    local st = Items.list[s.items[i].id].set
+    if st then counts[st] = (counts[st] or 0) + 1 end
+  end
+  for _, id in ipairs(Items.setOrder) do
+    local c = counts[id] or 0
+    for _, b in ipairs(Items.sets[id].bonuses) do if c >= b.need then out[#out + 1] = b end end
+  end
+  return out
+end
+
 function G.mod(s, key)
   local sum = 0
   for i = 1, #s.items do
     local it = s.items[i]
     local m = Items.list[it.id].mods
     if m and m[key] then sum = sum + m[key] * it.n end
+  end
+  for _, b in ipairs(G.activeSetBonuses(s)) do
+    if b.mods and b.mods[key] then sum = sum + b.mods[key] end
   end
   if s.bless and s.bless[key] then sum = sum + s.bless[key] end
   return sum
@@ -69,6 +94,10 @@ local function fire(s, hook, ctx)
         table.insert(s._ev, before + 1, { t = "proc", item = it.id })
       end
     end
+  end
+  for _, b in ipairs(G.activeSetBonuses(s)) do
+    local h = b.hooks and b.hooks[hook]
+    if h then h(s, ctx, 1, G) end
   end
   return ctx
 end
@@ -93,9 +122,28 @@ end
 ---------------------------------------------------------------- герой
 function G.heal(s, n, src)
   local h = s.hero
+  if n > 0 then n = n + G.mod(s, "healBonus") end
   local before = h.hp
+  local over = h.hp + n - h.maxHp
   h.hp = math.min(h.maxHp, h.hp + n)
   if h.hp > before then emit(s, { t = "heal", n = h.hp - before, src = src }) end
+  -- Чаша изобилия: лечение сверх максимума превращается в броню
+  if over > 0 and G.mod(s, "overheal") > 0 then G.addArmor(s, over, "overheal") end
+end
+
+function G.loseMaxHp(s, n)
+  local h = s.hero
+  n = math.min(n, h.maxHp - 1)
+  if n <= 0 then return end
+  h.maxHp = h.maxHp - n
+  h.hp = math.min(h.hp, h.maxHp)
+  emit(s, { t = "maxhp", n = -n })
+end
+
+function G.addTrophies(s, n, src)
+  if n <= 0 then return end
+  s.hero.trophies = s.hero.trophies + n
+  emit(s, { t = "trophy", n = n, src = src })
 end
 
 function G.addMaxHp(s, n)
@@ -136,6 +184,9 @@ function G.addGold(s, n, src)
 end
 
 function G.addStatus(s, name, n)
+  if name == "poison" then n = n + G.mod(s, "poisonIn") end
+  if name == "blind" and G.mod(s, "blindImmune") > 0 then return end
+  if name == "powerless" and G.mod(s, "powerlessImmune") > 0 then return end
   if n <= 0 then return end
   local st = s.hero.st
   st[name] = math.min(99, (st[name] or 0) + n)
@@ -225,6 +276,7 @@ end
 
 function G.hitEnemy(s, r, c, amount, src)
   local card = s.board[r][c]
+  if src == "power" and amount > 0 then amount = amount + G.mod(s, "powerDamage") end
   if isBoss(card) and amount > 0 then
     -- босс получает урон от умений и предметов, но добить его можно только встречей
     local n = math.min(amount, card.v - 1)
@@ -234,12 +286,15 @@ function G.hitEnemy(s, r, c, amount, src)
     return
   end
   if not isEnemy(card) or amount <= 0 then return end
+  local was = card.v
   card.v = card.v - amount
   emit(s, { t = "ehit", row = r, col = c, n = amount, src = src })
+  if src == "power" and G.mod(s, "powerLeech") > 0 then G.heal(s, G.mod(s, "powerLeech"), "leech") end
   if card.v <= 0 then
     s.board[r][c] = { kind = "path", drop = true }
     s.stats.kills = s.stats.kills + 1
     emit(s, { t = "edie", row = r, col = c, src = src })
+    fire(s, "onEffectKill", { card = card, v = was, src = src, row = r, col = c })
   end
 end
 
@@ -304,7 +359,8 @@ G.ASCENSION = {
   { name = "Владыка в ярости", desc = "Финальный босс +5 к силе" },
 }
 function G.asc(s, n) return (s.asc or 0) >= n end
-function G.price(s, p) return G.asc(s, 2) and math.ceil(p * 1.25) or p end
+function G.price(s, p)
+  if G.mod(s, "discount") > 0 then p = math.max(1, math.floor(p * (1 - 0.3 * math.min(2, G.mod(s, "discount"))) + 0.5)) end return G.asc(s, 2) and math.ceil(p * 1.25) or p end
 -- режимы: "tower" — 10 этажей и финальный босс; "endless" — без конца, рекорд этажа
 function G.endless(s) return s.mode == "endless" end
 function G.isFinal(s, idx) return not G.endless(s) and idx == G.LEVELS end
@@ -358,19 +414,21 @@ local function depthValue(s, lo, hi, div)
   return RNG.int(s.rng, lo, hi) + math.floor(d / div)
 end
 
+local RARITY_ORDER = { "common", "rare", "epic", "legendary" }
+G.RARITY_ORDER = RARITY_ORDER
+local RARITY_RANK = { common = 1, rare = 2, epic = 3, legendary = 4 }
 local function rollRarity(s, minRarity)
   local w = Items.rarityWeights
   local list = {}
-  if not minRarity or minRarity == "common" then list[#list + 1] = { "common", w.common } end
-  if minRarity ~= "legendary" then list[#list + 1] = { "rare", w.rare } end
-  list[#list + 1] = { "legendary", w.legendary }
+  local min = RARITY_RANK[minRarity or "common"] or 1
+  for i, r in ipairs(RARITY_ORDER) do if i >= min then list[#list + 1] = { r, w[r] } end end
   return RNG.weighted(s.rng, list)
 end
 
 -- opts: cursed=true|false|nil(любой не проклятый по умолчанию), minRarity, exclude={id=true}
 function G.rollItem(s, opts)
   opts = opts or {}
-  local rarity = opts.cursed and nil or rollRarity(s, opts.minRarity)
+  local rarity = opts.cursed and nil or (opts._exact or rollRarity(s, opts.minRarity))
   local pool = {}
   for id, def in pairs(Items.list) do
     local ok = true
@@ -383,8 +441,10 @@ function G.rollItem(s, opts)
   end
   table.sort(pool) -- детерминизм независимо от порядка pairs
   if #pool == 0 then
+    -- редкость исчерпана (все уникальные взяты) — на ступень ниже
     if not opts.cursed and rarity ~= "common" then
-      return G.rollItem(s, { minRarity = "common", exclude = opts.exclude })
+      local lower = RARITY_ORDER[(RARITY_RANK[rarity] or 2) - 1]
+      return G.rollItem(s, { minRarity = lower, exclude = opts.exclude, _exact = lower })
     end
     return nil
   end
@@ -392,7 +452,7 @@ function G.rollItem(s, opts)
 end
 
 local function itemPrice(s, id)
-  local base = ({ common = 6, rare = 12, legendary = 22 })[Items.list[id].rarity]
+  local base = ({ common = 6, rare = 11, epic = 16, legendary = 22 })[Items.list[id].rarity]
   return G.price(s, base + s.level.depth)
 end
 
@@ -670,7 +730,7 @@ local function chestOptions(s, kind)
       local id = G.rollItem(s, { minRarity = "rare", exclude = ex })
       if id then
         ex[id] = true
-        local base = Items.list[id].rarity == "legendary" and 18 or 10
+        local base = ({ rare = 10, epic = 14, legendary = 18 })[Items.list[id].rarity] or 10
         opts[#opts + 1] = { t = "item", id = id, price = G.price(s, base + RNG.int(s.rng, -2, 2)), cur = "trophies" }
       end
     end
@@ -741,7 +801,7 @@ local function applyCard(s, card, col)
     emit(s, { t = "trophy", n = v })
     if G.KILL_MANA > 0 and not s.over then G.addMana(s, G.KILL_MANA, "kill") end
     if card.status then G.addStatus(s, card.status, v) end
-    fire(s, "onKill", { card = card })
+    fire(s, "onKill", { card = card, col = col })
   elseif k == "boss" then
     local naked = h.armor == 0
     emit(s, { t = "attack", col = col, v = card.v, id = card.id, boss = true })
@@ -774,7 +834,10 @@ local function applyCard(s, card, col)
   elseif k == "mana" then G.addMana(s, card.v + G.mod(s, "manaBonus"), "mana")
   elseif k == "heart" then G.addMaxHp(s, card.v + G.mod(s, "heartBonus"))
   elseif k == "shield" then G.setArmor(s, card.v + G.mod(s, "shieldBonus"), "shield")
-  elseif k == "gold" then G.addGold(s, math.max(0, card.v + G.mod(s, "goldBonus")), "gold")
+  elseif k == "gold" then G.addGold(s, math.max(0, card.v + G.mod(s, "goldBonus")) * (1 + G.mod(s, "goldMult")), "gold")
+  elseif (k == "toxin" or (k == "trace" and G.TRACES[card.id].fx)) and G.mod(s, "traceGold") > 0 then
+    -- Плащ следопыта: следы и лужи дают золото вместо эффекта
+    G.addGold(s, 3 * G.mod(s, "traceGold"), "trace")
   elseif k == "toxin" then G.addStatus(s, "poison", card.v)
   elseif k == "trace" then
     local def = G.TRACES[card.id]
@@ -783,7 +846,8 @@ local function applyCard(s, card, col)
     elseif def.fx then G.addStatus(s, def.fx, card.v) end
   elseif k == "blade" then
     s.board[1][col] = PATH() -- сам клинок не бьёт по своей клетке
-    G.damageVisibleEnemies(s, card.v + G.mod(s, "bladeBonus") + G.mod(s, "bladePerCurse") * G.curseCount(s), "blade")
+    local dmg = card.v + G.mod(s, "bladeBonus") + G.mod(s, "bladePerCurse") * G.curseCount(s) + (G.mod(s, "bladePerPoison") > 0 and s.hero.st.poison or 0)
+    for _ = 1, 1 + math.min(2, G.mod(s, "bladeRepeat")) do G.damageVisibleEnemies(s, dmg, "blade") end
   elseif k == "item" then G.addItem(s, card.id)
   elseif k == "shrine" then
     return "shrine"
@@ -791,7 +855,7 @@ local function applyCard(s, card, col)
     if k ~= "merchant" then s.stats.chests = s.stats.chests + 1 end
     return "choice:" .. k
   end
-  if k ~= "path" then fire(s, "onPickCard", { kind = k, col = col }) end
+  if k ~= "path" then fire(s, "onPickCard", { kind = k, col = col, card = card }) end
 end
 
 -- «перед героем» — карта не дальше полуколонки; веер — не дальше колонки
@@ -889,7 +953,10 @@ local function statusTick(s)
     st.poison = math.max(0, st.poison - 1 - G.mod(s, "poisonDecay"))
   end
   for _, name in ipairs({ "stealth", "blind", "powerless", "guard" }) do
-    if st[name] > 0 then st[name] = st[name] - 1 end
+    if st[name] > 0 then
+      local extra = (name == "blind" and G.mod(s, "blindDecay")) or (name == "powerless" and G.mod(s, "powerlessDecay")) or 0
+      st[name] = math.max(0, st[name] - 1 - extra)
+    end
   end
 end
 
@@ -917,7 +984,7 @@ end
 
 function G.powerCost(s)
   local p = Heroes.powers[s.hero.power]
-  local cost = p.cost + G.mod(s, "powerCostPerCurse") * G.curseCount(s)
+  local cost = p.cost + G.mod(s, "powerCost") + G.mod(s, "powerCostPerCurse") * G.curseCount(s)
   if G.mod(s, "freeFirstPower") > 0 and not s.flags.powerUsedThisLevel then cost = 0 end
   return math.max(0, cost)
 end
@@ -925,7 +992,10 @@ end
 function G.canUsePower(s)
   if s.over or s.pending then return false end
   if s.hero.st.powerless > 0 then return false end
-  return s.hero.mana >= G.powerCost(s)
+  local cost = G.powerCost(s)
+  if s.hero.mana >= cost then return true end
+  -- Кровавая печать: недостающая мана оплачивается здоровьем, 2 за единицу
+  return G.mod(s, "bloodMana") > 0 and s.hero.hp > 2 * (cost - s.hero.mana)
 end
 
 function G.legal(s)
@@ -1009,10 +1079,18 @@ local function doPower(s)
   if not G.canUsePower(s) then error("power not available") end
   local cost = G.powerCost(s)
   local p = Heroes.powers[s.hero.power]
-  s.hero.mana = s.hero.mana - cost
+  if s.hero.mana >= cost then s.hero.mana = s.hero.mana - cost
+  else
+    local lack = cost - s.hero.mana
+    s.hero.mana = 0
+    G.loseHpSafe(s, 2 * lack, "blood_seal")
+  end
   s.stats.powerUses = s.stats.powerUses + 1
   emit(s, { t = "power", id = s.hero.power, cost = cost })
-  p.apply(s, G)
+  for _ = 1, 1 + math.min(2, G.mod(s, "powerRepeat")) do
+    if s.over then break end
+    p.apply(s, G)
+  end
   s.flags.powerUsedThisLevel = true
   fire(s, "onPowerUse", {})
 end
