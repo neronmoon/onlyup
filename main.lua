@@ -384,7 +384,7 @@ function love.update(dt)
   end
   if app.opts.pathshot then
     app.ps_t = (app.ps_t or 0) + dt
-    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.0, "setup1" }, { 4.6, "shot:setup1.png" }, { 4.8, "setup2" }, { 5.4, "shot:setup2.png" }, { 5.8, "quit" } }
+    local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.0, "setup1" }, { 4.6, "shot:setup1.png" }, { 4.8, "setup2" }, { 5.4, "shot:setup2.png" }, { 5.6, "menu" }, { 6.0, "shot:menu_c.png" }, { 6.2, "credits" }, { 6.6, "shot:credits.png" }, { 6.9, "quit" } }
     for i, e in ipairs(seq) do
       if app.ps_t > e[1] and not app["ps" .. i] then
         app["ps" .. i] = true
@@ -558,6 +558,8 @@ function love.draw()
     MU.drawSetup()
   elseif app.scene == "ach" then
     MU.drawAch()
+  elseif app.scene == "credits" then
+    MU.drawCredits()
   else
     lg.push()
     lg.translate(sx, sy)
@@ -629,7 +631,7 @@ function love.mousepressed(x, y, button, istouch)
   local vx, vy = toVirtual(x, y)
   app.mx, app.my = vx, vy
   app.dirty = true
-  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "setup" then SND.play("click", 0.7) end
+  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "setup" or app.scene == "credits" then SND.play("click", 0.7) end
   if app.scene == "menu" then
     if MU.inRect(vx, vy, app.soundRect) then
       app.profile.settings.muted = SND.toggle()
@@ -648,7 +650,7 @@ function love.mousepressed(x, y, button, istouch)
     if MU.pressUpg(vx, vy) then PF.save(app.profile); SND.play("levelup", 0.7); PL.haptic("success") end
     return
   end
-  if app.scene == "path" or app.scene == "ach" then MU.pressBack(vx, vy); return end
+  if app.scene == "path" or app.scene == "ach" or app.scene == "credits" then MU.pressBack(vx, vy); return end
   local s = app.state
   if s.over then
     if V.busy() then V.speed = 3; return end
@@ -747,7 +749,7 @@ function love.keypressed(k)
       app.scene = "menu"
     elseif app.scene == "setup" then
       if (app.setupStep or 1) > 1 then app.setupStep = app.setupStep - 1 else app.scene = "menu" end
-    elseif app.scene == "path" or app.scene == "ach" or app.scene == "upg" then app.scene = "menu"
+    elseif app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "credits" then app.scene = "menu"
     elseif love.system.getOS() ~= "Web" then love.event.quit() end
     app.dirty = true
   end

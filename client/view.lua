@@ -1509,11 +1509,7 @@ local function drawInventory()
   end
   lg.setFont(A.fonts.ui14)
   lg.setColor(0.7, 0.66, 0.6, 0.8)
-  lg.printf("Нажми, чтобы закрыть · листай пальцем", 0, A.H - 60, A.W, "center")
-  lg.setFont(A.fonts.ui12)
-  lg.setColor(0.55, 0.52, 0.48, 0.7)
-  lg.printf("Иконки предметов: Joe Williamson (@JoeCreates), CC-BY-SA 3.0", 0, A.H - 34, A.W, "center")
-end
+  lg.printf("Нажми, чтобы закрыть · листай пальцем", 0, A.H - 60, A.W, "center")end
 
 function V.drawInfo()
   local info = V.info

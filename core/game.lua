@@ -15,8 +15,8 @@ G.BASE_VISIBLE = 3
 G.LEVELS = 10 -- этажей башни; каждый третий (кроме последнего) — святилище без босса
 G.SHRINE_EVERY = 3
 G.ENEMY_WEIGHT = tonumber(os and os.getenv and os.getenv("CG_EW") or "") or 75
-G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 1.0
-G.ENEMY_RAND = tonumber(os and os.getenv and os.getenv("CG_ER") or "") or 2
+G.ENEMY_SCALE = tonumber(os and os.getenv and os.getenv("CG_ES") or "") or 1.2
+G.ENEMY_RAND = tonumber(os and os.getenv and os.getenv("CG_ER") or "") or 3
 G.BOSS_BASE = tonumber(os and os.getenv and os.getenv("CG_BB") or "") or 5
 G.KILL_MANA = tonumber(os and os.getenv and os.getenv("CG_KM") or "") or 1
 

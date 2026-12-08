@@ -257,6 +257,9 @@ function MU.drawMenu()
   lg.setFont(A.fonts.ui12)
   lg.setColor(A.colors.dim)
   lg.printf("Рекорд этажа: башня " .. math.max(1, p.bestLevel) .. " · бесконечная " .. math.max(1, p.bestEndless or 0) .. "  ·  забегов " .. p.runs, 0, 896, A.W, "center")
+  lg.setColor(0.75, 0.7, 0.8, 0.8)
+  lg.printf("Авторы и лицензии", 0, 922, A.W, "center")
+  app.creditsRect = { A.W / 2 - 90, 914, 180, 34 }
 end
 
 function MU.pressMenu(vx, vy)
@@ -268,6 +271,7 @@ function MU.pressMenu(vx, vy)
   if inRect(vx, vy, app.upgRect) then app.scene = "upg"; return end
   if inRect(vx, vy, app.pathRect) or inRect(vx, vy, app.profileRect) then app.scene = "path"; return end
   if inRect(vx, vy, app.achRect) then app.scene = "ach"; return end
+  if inRect(vx, vy, app.creditsRect) then app.scene = "credits"; return end
 end
 
 function MU.moveMenu(vx, vy)
@@ -490,6 +494,47 @@ function MU.drawPath()
     local label = l .. ". " .. (name or "")
     if left then lg.printf(label, nd.x - s - 210, nd.y - 8, 200, "right")
     else lg.print(label, nd.x + s + 10, nd.y - 8) end
+  end
+  app.backRect = cta(A.W / 2 - 100, 884, 200, 50, "Назад", { 0.35, 0.3, 0.5 }, A.fonts.px14)
+end
+
+---------------------------------------------------------------- авторы и лицензии
+local CREDITS = {
+  { "Графика", {
+    { "16x16 DungeonTileset II", "0x72 (Robert)", "CC0 — общественное достояние", "0x72.itch.io/dungeontileset-ii" },
+    { "Иконки предметов «Roguelike/RPG Items»", "Joe Williamson (@JoeCreates)", "CC BY-SA 3.0", "opengameart.org/content/roguelikerpg-items" },
+    { "Иконки умений «Skill Icons»", "pbarry", "свободно, в том числе в коммерческих играх", "pbarry.itch.io/ability-icons" },
+    { "Портал «Portal»", "Ruxar", "свободно, в том числе в коммерческих играх", "ruxar.itch.io/portal" },
+  } },
+  { "Шрифты", {
+    { "Alegreya SC", "The Alegreya Project Authors", "SIL Open Font License 1.1" },
+    { "PT Sans", "ParaType", "SIL Open Font License 1.1" },
+    { "Press Start 2P", "CodeMan38", "SIL Open Font License 1.1" },
+  } },
+  { "Движок", {
+    { "LÖVE", "LÖVE Development Team", "zlib", "love2d.org" },
+    { "love.js", "Davidobot и участники", "MIT", "github.com/Davidobot/love.js" },
+  } },
+}
+function MU.drawCredits()
+  textC("Авторы и лицензии", 0, 16, A.W, A.fonts.px20, { 0.98, 0.84, 0.55 })
+  local y = 76
+  for _, sec in ipairs(CREDITS) do
+    lg.setFont(A.fonts.ui16b); lg.setColor(1, 0.85, 0.55)
+    lg.print(sec[1], 36, y)
+    y = y + 28
+    for _, e in ipairs(sec[2]) do
+      lg.setFont(A.fonts.ui14); lg.setColor(A.colors.text)
+      lg.printf(e[1], 52, y, A.W - 90)
+      local _, w1 = A.fonts.ui14:getWrap(e[1], A.W - 90)
+      y = y + #w1 * A.fonts.ui14:getHeight()
+      lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
+      local meta = e[2] .. " · " .. e[3] .. (e[4] and ("\n" .. e[4]) or "")
+      lg.printf(meta, 52, y + 1, A.W - 90)
+      local _, w2 = A.fonts.ui12:getWrap(meta, A.W - 90)
+      y = y + #w2 * A.fonts.ui12:getHeight() + 12
+    end
+    y = y + 10
   end
   app.backRect = cta(A.W / 2 - 100, 884, 200, 50, "Назад", { 0.35, 0.3, 0.5 }, A.fonts.px14)
 end
