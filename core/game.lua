@@ -416,7 +416,25 @@ function G.traceFor(s, card)
   return t
 end
 
-local function genCard(s, allowEnemy)
+-- одинаковые карты в одном ряду запрещены: в каждом ряду должен быть выбор
+local function sameKey(card)
+  if card.kind == "enemy" then return "e:" .. card.id end
+  if card.kind == "item" then return "i:" .. card.id end
+  return card.kind
+end
+G.sameKey = sameKey
+
+local genCard1
+local function genCard(s, allowEnemy, avoid)
+  local c
+  for _ = 1, 12 do
+    c = genCard1(s, allowEnemy)
+    if not (avoid and avoid[sameKey(c)]) then return c end
+  end
+  return c
+end
+
+genCard1 = function(s, allowEnemy)
   local d = s.level.depth
   local w = {
     { "enemy", allowEnemy and (G.ENEMY_WEIGHT + G.mod(s, "enemyWeight")) or 0 },
@@ -461,20 +479,31 @@ local function genRow(s)
   local row = {}
   local gap = (k > 1 and RNG.chance(s.rng, G.NARROW_CHANCE)) and RNG.int(s.rng, 1, G.COLS) or nil
   local cols = {}
-  for c = 1, G.COLS do
-    if c == gap then row[c] = NONE() else row[c] = genCard(s, allowEnemy); cols[#cols + 1] = c end
-  end
+  for c = 1, G.COLS do if c == gap then row[c] = NONE() else cols[#cols + 1] = c end end
   local function anyCol() return cols[RNG.int(s.rng, 1, #cols)] end
+  -- сначала обязательные карты, потом остальные — без повторов
   if k == L.merchantRow then row[anyCol()] = { kind = "merchant" } end
   if k == L.rowsTotal - 1 then
     -- ряд подготовки к боссу: гарантированный щит или зелье
     local kind = RNG.chance(s.rng, 0.5) and "shield" or "potion"
-    row[anyCol()] = { kind = kind, v = depthValue(s, 3, 5, 2) }
+    local free = {}
+    for _, c in ipairs(cols) do if not row[c] then free[#free + 1] = c end end
+    if #free > 0 then row[free[RNG.int(s.rng, 1, #free)]] = { kind = kind, v = depthValue(s, 3, 5, 2) } end
+  end
+  local avoid = {}
+  for _, c in ipairs(cols) do if row[c] then avoid[sameKey(row[c])] = true end end
+  for _, c in ipairs(cols) do
+    if not row[c] then row[c] = genCard(s, allowEnemy, avoid); avoid[sameKey(row[c])] = true end
   end
   -- анти-софтлок: хотя бы одна не-вражеская клетка
   local enemies = 0
   for _, c in ipairs(cols) do if isEnemy(row[c]) then enemies = enemies + 1 end end
-  if enemies == #cols then row[anyCol()] = genCard(s, false) end
+  if enemies == #cols then
+    local c = anyCol()
+    local av = {}
+    for _, c2 in ipairs(cols) do if c2 ~= c then av[sameKey(row[c2])] = true end end
+    row[c] = genCard(s, false, av)
+  end
   for c = 1, G.COLS do row[c].lx = c end
   return row
 end
@@ -494,7 +523,9 @@ local function refillHoles(s)
         local cell = s.board[r][c]
         if cell.kind == "path" then
           -- убитый враг оставляет добычу; ударивший и исчезнувший — уступает место любой карте
-          local nc = genCard(s, allowEnemy and not cell.drop)
+          local avoid = {}
+          for c2 = 1, G.COLS do if c2 ~= c and G.walkable(s.board[r][c2]) then avoid[sameKey(s.board[r][c2])] = true end end
+          local nc = genCard(s, allowEnemy and not cell.drop, avoid)
           nc.lx = laneOf(s, r, c)
           s.board[r][c] = nc
           emit(s, { t = "spawn", row = r, col = c })

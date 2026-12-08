@@ -17,6 +17,33 @@ local function blank(s)
   s.level.rowsTotal = 999
 end
 
+test("no duplicate cards in a row", function()
+  local function check(s)
+    for r = 1, G.STORED_ROWS do
+      local seen = {}
+      for c = 1, G.COLS do
+        local card = s.board[r][c]
+        if G.walkable(card) and card.kind ~= "boss" and card.kind ~= "shrine" and card.kind ~= "trace" and card.kind ~= "toxin" and card.id ~= "rat" then -- следы боя и призыв крыс не в счёт
+          local k = G.sameKey(card)
+          if seen[k] then error("dup " .. k .. " in row " .. r) end
+          seen[k] = true
+        end
+      end
+    end
+  end
+  for seed = 1, 60 do
+    local s = G.new({ seed = seed })
+    local rng = RNG.new(seed)
+    for _ = 1, 120 do
+      if s.over then break end
+      if not s.pending then check(s) end
+      local l = G.legal(s)
+      if #l == 0 then break end
+      G.act(s, l[RNG.int(rng, 1, #l)])
+    end
+  end
+end)
+
 test("rng deterministic", function()
   local a, b = RNG.new(42), RNG.new(42)
   for i = 1, 100 do eq(RNG.int(a, 1, 1000), RNG.int(b, 1, 1000)) end
