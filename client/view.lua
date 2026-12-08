@@ -1274,14 +1274,18 @@ function V.infoSpec(info)
     call(P.value, "Сила: урон")
     line("При встрече: −" .. v .. " брони и здоровья", CR_)
     if card.zone ~= "passive" then
-      call(P.swords, ZONE_SHORT[card.zone] or "Бьёт, если пройти мимо")
+      call({ w / 2 - 20, h / 2 - 16 }, ZONE_SHORT[card.zone] or "Бьёт, если пройти мимо", "R")
       line("Удар по проходящим мимо: −" .. v, CR_)
     end
     if card.status then
       call(P.corner, statusNames[card.status])
       line("Удар накладывает: " .. statusNames[card.status] .. " +" .. v, CR_)
     end
+    if def.steal then line("Удар мимо: −" .. (2 * v) .. " золота вместо здоровья", CR_) end
+    if def.burn then line("Удар мимо сжигает " .. def.burn .. " маны", CR_) end
+    if def.grow then line("Пока виден, каждые 2 хода сила +1 (до +4)", CR_) end
     line("+" .. trophies(v) .. " за победу", CB_)
+    if def.reward == "maxhp" then line("+1 к макс. здоровью за победу", CB_) end
     local tr = def.leaves == "puddle" and "Ядовитая лужа" or (def.leaves and G.TRACES[def.leaves] and G.TRACES[def.leaves].name) or nil
     if tr and card.zone ~= "passive" then line("После удара оставляет: " .. tr, CS_) end
     if card.status then gap(); line(ST_INFO[card.status], CS_) end

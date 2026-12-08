@@ -12,18 +12,20 @@ S.enemy = {
   spider = "slug", cultist = "necromancer", spearman = "masked_orc", totem = "orc_shaman",
   golem = "orc_warrior", imp = "chort", witch = "muddy", wraith = "ice_zombie",
   zombie = "zombie", shroom = "pumpkin_dude", faceless = "wogol",
+  thief = "dwarf_f", lizard = "lizard_m", slugling = "tiny_slug", fiend = "imp", dark_elf = "elf_m", fallen = "angel",
 }
 -- следы врагов (G.TRACES); sk_* — иконки пака pbarry «Skill Icons» (assets/icons)
 S.trace = { bones = "skull", spores = "sk_0_2", fog = "sk_1_5", trap = "floor_spikes", fire = "sk_2_1", seal = "sk_5_0", rubble = "weapon_spear" }
 -- иконки умений и значок «нападает сам»
-S.power = { spark = "sk_1_3", whirl = "sk_2_2", stance = "sk_1_6", miasma = "sk_0_1", raise_dead = "sk_3_1", harvest = "sk_3_7", drink_venom = "sk_0_5" }
+S.power = { spark = "sk_1_3", whirl = "sk_2_2", stance = "sk_1_6", miasma = "sk_0_1", raise_dead = "sk_3_1", harvest = "sk_3_7", drink_venom = "sk_0_5",
+  fireball = "sk_2_5", inferno = "sk_2_4", prayer = "sk_6_4", holy_shield = "sk_5_5", smite = "sk_6_5", shadow_step = "sk_3_5", pickpocket = "sk_4_2" }
 S.aggro = "sk_4_0"
 S.boss = {
   rat_king = { "big_zombie" }, colossus = { "ogre" }, brood = { "ogre", { 0.6, 1, 0.55 } },
   devourer = { "big_demon" }, forgelord = { "big_zombie", { 1, 0.62, 0.4 } },
   abyss_lord = { "big_demon", { 0.72, 0.5, 1 } },
 }
-S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_m" }
+S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_m", rogue = "elf_f", paladin = "knight_f", pyromancer = "wizzard_f" }
 S.kind = {
   potion = "flask_big_red", mana = "flask_big_blue", toxin = "flask_big_green", gold = "coin",
   heart = "ui_heart_full", blade = "weapon_knight_sword", shield = "px_shield", chest = "chest_full_open",

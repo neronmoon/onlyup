@@ -421,20 +421,37 @@ D.spriteFor = spriteFor
 -- залп стрел — прямо и наискосок, лук — через ряд. У мирных значка нет.
 local ZONE_ICON = { front = "sk_4_1", fan = "sk_4_4", lunge = "sk_4_5" }
 D.ZONE_ICON = ZONE_ICON
--- направление удара: стрелы из пака 0x72 (weapon_arrow), повёрнутые туда, куда бьёт монстр
-local function zoneMarks(card, w, h, a, ink)
+-- направление удара: мягкое красное свечение у нижнего края карты — внизу слева, по центру
+-- или справа, туда, куда монстр бьёт проходящего мимо. Без значков: догадаться можно по свету.
+local glowCache = {}
+local function glowMesh(rx, ry, a0, a1)
+  local key = rx .. ":" .. ry .. ":" .. a0 .. ":" .. a1
+  if glowCache[key] then return glowCache[key] end
+  local v = { { 0, 0, 0, 0, 1, 1, 1, 1 } }
+  local n = 20
+  for i = 0, n do
+    local t = a0 + (a1 - a0) * i / n
+    v[#v + 1] = { math.cos(t) * rx, math.sin(t) * ry, 0, 0, 1, 1, 1, 0 }
+  end
+  local m = lg.newMesh(v, "fan", "static")
+  glowCache[key] = m
+  return m
+end
+local function zoneGlow(card, w, h, a)
   if card.kind ~= "enemy" or card.zone == "passive" then return end
   local cells = G.ZONES[card.zone]
+  if not cells then return end
+  local rx, ry = math.floor(w * 0.46), math.floor(h * 0.22)
+  local by = h / 2 - 3
+  local pi = math.pi
+  lg.setColor(0.86, 0.12, 0.08, 0.42 * a)
+  if cells[0] then lg.draw(glowMesh(rx, ry, pi, 2 * pi), 0, by) end
+  if cells[-1] then lg.draw(glowMesh(rx, ry, 1.5 * pi, 2 * pi), -w / 2 + 3, by) end
+  if cells[1] then lg.draw(glowMesh(rx, ry, pi, 1.5 * pi), w / 2 - 3, by) end
   lg.setColor(1, 1, 1, a)
-  if not cells or not S.has("weapon_arrow") then
-    S.draw(ZONE_ICON[card.zone] or S.aggro, w / 2 - 22, h / 2 - D.BOT - 2, { scale = 2 })
-    return
-  end
-  local cx, cy = w / 2 - 22, h / 2 - D.BOT - 26
-  for k = -1, 1 do
-    if cells[k] then S.draw("weapon_arrow", cx, cy, { scale = 1.5, rot = math.pi - k * math.pi / 4 }) end
-  end
 end
+D.zoneGlow = zoneGlow
+local function zoneMarks(card, w, h, a) zoneGlow(card, w, h, a) end
 
 
 -- статусы: цвет и маленькая векторная иконка (капля яда, перечёркнутый глаз, луна, молния, щит)

@@ -12,16 +12,16 @@ M.TRACK = {
   [4] = { hero = "poisoner" },
   [5] = { item = "venom_tithe" },
   [6] = { item = "acid_blood" },
-  [7] = { item = "chain_lightning" },
+  [7] = { hero = "rogue", items = { "chain_lightning" } },
   [8] = { item = "dusk_cloak" },
   [9] = { item = "black_candle" },
   [10] = { hero = "necromancer", items = { "bone_ward" } },
   [11] = { item = "sin_price" },
   [12] = { item = "endless_circle" },
-  [13] = { item = "meteor" },
+  [13] = { hero = "paladin", items = { "meteor" } },
   [14] = { item = "second_wind" },
   [15] = { item = "snake_heart" },
-  [16] = { item = "pact" },
+  [16] = { hero = "pyromancer", items = { "pact" } },
 }
 M.TRACK_MAX = 16
 

@@ -831,6 +831,8 @@ local function applyCard(s, card, col)
     emit(s, { t = "trophy", n = v })
     if G.KILL_MANA > 0 and not s.over then G.addMana(s, G.KILL_MANA, "kill") end
     if card.status then G.addStatus(s, card.status, v) end
+    local edef = Enemies.list[card.id]
+    if edef and edef.reward == "maxhp" and not s.over then G.addMaxHp(s, 1) end
     fire(s, "onKill", { card = card, col = col })
   elseif k == "boss" then
     local naked = h.armor == 0
@@ -923,7 +925,16 @@ local function enemyPhase(s)
             emit(s, { t = "edie", row = r, col = c, src = "item" })
           else
             emit(s, { t = "eattack", row = r, col = c, v = card.v, id = card.id })
-            G.damageHero(s, hitV, "enemy", { row = r, col = c })
+            local edef = Enemies.list[card.id] or {}
+            if edef.steal and h.gold >= hitV then
+              -- воровка: забирает золото вместо удара
+              local take = math.min(h.gold, 2 * hitV)
+              h.gold = h.gold - take
+              emit(s, { t = "spend", cur = "gold", n = take, src = "thief" })
+            else
+              G.damageHero(s, hitV, "enemy", { row = r, col = c })
+            end
+            if edef.burn and h.mana > 0 and not s.over then G.addMana(s, -math.min(h.mana, edef.burn), "burn") end
             if card.status and not s.over then G.addStatus(s, card.status, card.v) end
             s.board[r][c] = G.traceFor(s, card)
             emit(s, { t = "trace", row = r, col = c })
@@ -960,6 +971,19 @@ local function enemyPhase(s)
       end
       break
     end
+  end
+  -- растущие монстры: каждые 2 хода сила +1, не больше +4 к исходной
+  if s.turn % 2 == 0 then
+    G.forVisibleEnemies(s, function(card, r, c)
+      local d = Enemies.list[card.id]
+      if d and d.grow then
+        card.base = card.base or card.v
+        if card.v < card.base + 4 then
+          card.v = card.v + 1
+          emit(s, { t = "ebuff", row = r, col = c, n = 1 })
+        end
+      end
+    end)
   end
   -- тотемы: видимые враги усиливаются
   local totems = 0

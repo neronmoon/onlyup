@@ -14,7 +14,8 @@ local PL = require("client.platform")
 local lg = love.graphics
 local app = {
   scene = "menu", scale = 1, ox = 0, oy = 0, dirty = true,
-  heroes = { "wanderer", "poisoner", "necromancer" }, heroIdx = 1, powerIdx = { wanderer = 1, poisoner = 1, necromancer = 1 },
+  heroes = { "wanderer", "poisoner", "necromancer", "rogue", "paladin", "pyromancer" }, heroIdx = 1,
+  powerIdx = { wanderer = 1, poisoner = 1, necromancer = 1, rogue = 1, paladin = 1, pyromancer = 1 },
   asc = 0, liveAch = {},
   opts = {}, perf = false, mx = nil, my = nil, shots = 0, shotTimer = 0, botTimer = 0, frames = 0,
 }
@@ -257,6 +258,7 @@ function love.load(args)
   app.allOpen = app.opts.bot or app.opts.shots or app.opts.dragtest
   if app.opts.rewardshot or app.opts.pathshot then app.profile = M.newProfile(); M.ensureDaily(app.profile, PF.today())
   else app.profile = PF.load() end
+  if app.opts.hero then for i, h in ipairs(app.heroes) do if h == app.opts.hero then app.heroIdx = i end end end
   if app.opts.pathshot then
     M.addXp(app.profile, tonumber(app.opts.pathshot) or 900)
     app.profile.daily.quests[1].n = 12; app.profile.daily.quests[2].done = true
