@@ -717,7 +717,7 @@ local ST_INFO = {
   poison = "Яд: каждый шаг −1 HP (броня не спасает), потом яд слабеет на 1.",
   blind = "Слепота: не видно силы монстров. Слабеет на 1 с каждым шагом.",
   powerless = "Бессилие: умение героя не работает. Слабеет на 1 с каждым шагом.",
-  stealth = "Скрытность: монстры тебя не бьют. Слабеет на 1 с каждым шагом.",
+  stealth = "Скрытность: монстры не бьют героя. Слабеет на 1 с каждым шагом.",
   guard = "Защита: +1 брони каждый шаг. Слабеет на 1 с каждым шагом.",
 }
 V.ST_INFO = ST_INFO
@@ -1150,7 +1150,7 @@ function V.infoSpec(info)
     sp.title, sp.titleCol, sp.type = G.Heroes.list[s.heroId].name, CG_, "Герой"
     call({ -w / 2 + 9, -h / 2 + T / 2 + 2 }, "HP: кончатся — конец забега")
     if hh.armor > 0 then call({ w / 2 - 7, -h / 2 + T / 2 + 2 }, "Броня: принимает удары первой")
-    else line("Брони нет: она принимает удары первой", CS_) end
+    else line("Брони нет", CS_) end
     line("Своего урона нет", CG_)
     line("Умение «" .. p.name .. "»: " .. G.powerCost(s) .. " маны", CB_)
     line(p.desc, CS_)
@@ -1178,14 +1178,13 @@ function V.infoSpec(info)
     sp.title, sp.titleCol = def.name, CR_
     if blind then
       sp.title, sp.type = "???", "Монстр"
-      call(P.value, "Сила скрыта: ты ослеплён")
+      call(P.value, "Сила скрыта: слепота")
       line(ST_INFO.blind, CG_)
     else
       sp.type = card.zone == "passive" and "Монстр · мирный" or "Монстр · агрессивный"
-      call(P.value, "Сила " .. v .. ": столько заплатишь")
-      line("Победишь — +" .. v .. " трофеев", CB_)
+      call(P.value, "Сила " .. v .. ": урон герою при шаге на монстра")
+      line("Трофеи за победу: +" .. v, CB_)
       if card.zone == "passive" then
-        call(P.picL, "Сам не нападает", "L")
       else
         call(P.swords, "Бьёт, если пройти мимо")
         call(P.arrows, ZONE_SHORT[card.zone] or "Бьёт", "L")
