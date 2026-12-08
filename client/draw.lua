@@ -462,7 +462,7 @@ local function zoneGlow(card, w, h, a)
   local key = w .. ":" .. gh .. ":" .. card.zone
   lg.stencil(function() roundRect("fill", -w / 2, -h / 2, w, h, 10) end, "replace", 1)
   lg.setStencilTest("greater", 0)
-  lg.setColor(0.4, 0.2, 0.08, a)
+  lg.setColor(0.48, 0.36, 0.26, 0.85 * a)
   lg.draw(glowMesh(w, gh, key, cells), 0, h / 2)
   lg.setStencilTest()
   lg.setColor(1, 1, 1, a)
