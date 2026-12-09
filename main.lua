@@ -307,7 +307,9 @@ function love.run()
       love.handlers[name](a, b, c, d, e, f)
     end
     local dt = math.min(love.timer.step(), 1 / 20)
+    local t0 = love.timer.getTime()
     love.update(dt)
+    if app.perf then app.pu = (app.pu or 0) + (love.timer.getTime() - t0) end
     -- кадр анимации спрайтов сменился (8 к/с) — перерисовать
     local af = math.floor(love.timer.getTime() * 8)
     if af ~= app.af then app.af = af; app.dirty = true end
@@ -315,10 +317,22 @@ function love.run()
     if need and lg.isActive() then
       lg.origin()
       lg.clear(0, 0, 0)
+      local t1 = love.timer.getTime()
       love.draw()
+      if app.perf then app.pd = (app.pd or 0) + (love.timer.getTime() - t1); app.pn = (app.pn or 0) + 1 end
       lg.present()
       app.dirty = false
       app.frames = app.frames + 1
+      if app.perf then
+        local now = love.timer.getTime()
+        if now - (app.perfT or 0) > 2 then
+          app.perfT = now
+          local st = lg.getStats()
+          local n = math.max(1, app.pn or 1)
+          print(string.format("PERF fps=%d dc=%d draw=%.1fms upd=%.1fms lua=%.1fMB", love.timer.getFPS(), st.drawcalls, 1000 * (app.pd or 0) / n, 1000 * (app.pu or 0) / n, collectgarbage("count") / 1024))
+          app.pd, app.pu, app.pn = 0, 0, 0
+        end
+      end
       love.timer.sleep(0.001)
     else
       love.timer.sleep(1 / 30)

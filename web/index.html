@@ -15,6 +15,11 @@
 <div id="loading">Глубины…</div>
 <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 <script>
+  // плотность пикселей не выше 2: на iPhone (3) холст был 1170×2532 — 2.25 раза больше пикселей на каждый кадр
+  (function () {
+    var real = window.devicePixelRatio || 1;
+    if (real > 2) { try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return 2; }, configurable: true }); } catch (e) {} }
+  })();
   var tg = window.Telegram && window.Telegram.WebApp;
   if (tg) {
     try {
@@ -27,7 +32,7 @@
   var canvas = document.getElementById('canvas');
   var loading = document.getElementById('loading');
   function fit() {
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var w = canvas.clientWidth, h = canvas.clientHeight;
     var W = Math.round(w * dpr), H = Math.round(h * dpr);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
@@ -60,17 +65,19 @@
         if (k === 'select') h.selectionChanged();
         else if (k === 'success' || k === 'warning' || k === 'error') h.notificationOccurred(k);
         else h.impactOccurred(k);
-      } else if (navigator.vibrate) navigator.vibrate(VIB[k] || 15);
+      } else if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(VIB[k] || 15);
     } catch (e) {}
   }
   function bridge(text) {
+    if (text.indexOf('PERF') === 0) { (window.__perf = window.__perf || []).push(text); }
     if (text.indexOf('@@') !== 0) { console.log(text); return; }
     var cmd = text.slice(2);
     if (cmd === 'sync') syncSave();
     else if (cmd.indexOf('haptic:') === 0) haptic(cmd.slice(7));
   }
   var Module = {
-    arguments: ['./game.love'],
+    // ?perf — замер: бот играет сам, FPS пишется в консоль
+    arguments: /[?&]perf/.test(location.search) ? ['./game.love', '--bot', '--perf', '--seed', '5'] : ['./game.love'],
     INITIAL_MEMORY: __MEM__,
     print: bridge,
     printErr: console.error.bind(console),

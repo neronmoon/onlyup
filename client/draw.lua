@@ -342,6 +342,29 @@ local function getFace(card, w, h)
   return img
 end
 
+-- лицо карты целиком для одной карты: бумага + грязь направления удара + название + нижние точки.
+-- Всё это не меняется от кадра к кадру, поэтому рисуется в холст один раз.
+local fullCache, fullCount = {}, 0
+local function getFullFace(card, w, h, cat, col, label, drawExtras)
+  local key = cardKey(card) .. ":" .. (card.id or "") .. ":" .. w .. "x" .. h .. ":" .. (label or "") .. ":" .. (card.kind == "enemy" and card.zone or "")
+  local img = fullCache[key]
+  if img then return img end
+  if fullCount > 90 then
+    for _, c in pairs(fullCache) do c:release() end
+    fullCache, fullCount = {}, 0
+  end
+  local base = getFace(card, w, h)
+  local cv = newFaceCanvas(w, h)
+  lg.setColor(1, 1, 1, 1)
+  lg.draw(base, 0, 0)
+  lg.translate(w / 2, h / 2)
+  drawExtras()
+  lg.pop()
+  fullCache[key] = cv
+  fullCount = fullCount + 1
+  return cv
+end
+
 local function getBack(w, h)
   local key = "back:" .. w .. "x" .. h
   if not cache[key] then cache[key] = makeBack(w, h) end
@@ -360,12 +383,25 @@ local function jitter(card)
   return j
 end
 
--- мягкая тень под картой
+-- мягкая тень под картой: четыре скруглённых слоя, запечены в холст один раз на размер карты
+local shadowCache = {}
 local function shadow(w, h, a)
-  for i = 3, 0, -1 do
-    lg.setColor(0, 0, 0, 0.13 * a)
-    roundRect("fill", -w / 2 + 3 - i, -h / 2 + 6 - i, w + i * 2, h + i * 2, 9 + i)
+  local key = w .. "x" .. h
+  local c = shadowCache[key]
+  if not c then
+    c = newFaceCanvas(w + 12, h + 16)
+    lg.translate(w / 2 + 3, h / 2 + 3)
+    for i = 3, 0, -1 do
+      lg.setColor(0, 0, 0, 0.13)
+      roundRect("fill", -w / 2 + 3 - i, -h / 2 + 6 - i, w + i * 2, h + i * 2, 9 + i)
+    end
+    lg.pop()
+    shadowCache[key] = c
   end
+  lg.setBlendMode("alpha", "premultiplied")
+  lg.setColor(a, a, a, a)
+  lg.draw(c, -w / 2 - 3, -h / 2 - 3)
+  lg.setBlendMode("alpha")
 end
 
 -- значок рядом с числом: что именно означает цифра
@@ -411,10 +447,11 @@ local function inkFor(kind)
   return INK
 end
 
-local function corners(w, h, col, a, skipTL, skipTR)
+local function corners(w, h, col, a, skipTL, skipTR, skipBottom)
   local pc = { col[1] * 0.85, col[2] * 0.85, col[3] * 0.85 }
   if not skipTL then pip(-w / 2 + 15, -h / 2 + TOP / 2 + 1, pc, a) end
   if not skipTR then pip(w / 2 - 15, -h / 2 + TOP / 2 + 1, pc, a) end
+  if skipBottom then return end
   pip(-w / 2 + 15, h / 2 - BOT / 2 - 1, pc, a, 3.5)
   pip(w / 2 - 15, h / 2 - BOT / 2 - 1, pc, a, 3.5)
 end
@@ -496,6 +533,13 @@ local function grimeImage(w, gh, zone, cells, seed)
           if rng:random() < 0.012 * m * fy then a = math.min(1, a + 0.5) end
         end
       end
+      -- скруглённые нижние углы карты: за ними прозрачно
+      local cr = 9 * S
+      if y < cr and (x < cr or x > W - 1 - cr) then
+        local dx = x < cr and (cr - x) or (x - (W - 1 - cr))
+        local dy = cr - y
+        if dx * dx + dy * dy > cr * cr then a = 0 end
+      end
       local t = 0.9 + 0.2 * N(x / (5 * S) - ox, y / (5 * S))
       id:setPixel(x, H - 1 - y, 0.36 * t, 0.27 * t, 0.19 * t, math.min(1, a))
     end
@@ -510,13 +554,11 @@ local function zoneGlow(card, w, h, a)
   local cells = G.ZONES[card.zone]
   if not cells then return end
   local gh = math.floor(h * 0.3)
-  local seed = ((card.uid or 0) % 4) + 1
-  local img = grimeImage(w, gh, card.zone, cells, seed)
-  lg.stencil(function() roundRect("fill", -w / 2, -h / 2, w, h, 10) end, "replace", 1)
-  lg.setStencilTest("greater", 0)
+  local seed = 1
+  for i = 1, #card.id do seed = (seed * 31 + card.id:byte(i)) % 4 end
+  local img = grimeImage(w, gh, card.zone, cells, seed + 1)
   lg.setColor(1, 1, 1, 0.75 * a)
   lg.draw(img, -w / 2, h / 2 - gh)
-  lg.setStencilTest()
   lg.setColor(1, 1, 1, a)
 end
 D.zoneGlow = zoneGlow
@@ -663,11 +705,19 @@ function D.card(card, o)
     lg.pop()
     return
   end
-  local face = getFace(card, w, h)
-  lg.setColor(1, 1, 1, a)
-  lg.draw(face, fx, fy)
   local col = typeCol(card)
   local cat = catOf(card)
+  local label = labelFor(card)
+  local face = getFullFace(card, w, h, cat, col, label, function()
+    zoneGlow(card, w, h, 1)
+    if label then cardLabel(label, w, h, 1, cat.ink) end
+    local pc0 = cat.dark and cat.ink or col
+    local pc = { pc0[1] * 0.85, pc0[2] * 0.85, pc0[3] * 0.85 }
+    pip(-w / 2 + 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
+    pip(w / 2 - 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
+  end)
+  lg.setColor(1, 1, 1, a)
+  lg.draw(face, fx, fy)
 
   -- картинка в окне
   local name, tint = spriteFor(card)
@@ -726,7 +776,7 @@ function D.card(card, o)
       suit(sk, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16, over)
     end
   end
-  corners(w, h, cat.dark and cat.ink or col, a, vt ~= nil, hasStatus)
+  corners(w, h, cat.dark and cat.ink or col, a, vt ~= nil, hasStatus, true)
   if hasStatus then
     -- кружок с иконкой: «при ударе накладывает»
     local sc = ST_COL[hasStatus] or { 0.5, 0.5, 0.5 }
@@ -734,9 +784,6 @@ function D.card(card, o)
     lg.circle("fill", w / 2 - 17, fy + TOP / 2 + 2, 10)
     statusIcon(hasStatus, w / 2 - 17, fy + TOP / 2 + 2, 6, a)
   end
-  local label = labelFor(card)
-  if label then cardLabel(label, w, h, a, cat.ink) end
-  zoneMarks(card, w, h, a, cat.dark and cat.ink or nil)
   lg.pop()
 end
 
@@ -750,8 +797,23 @@ function D.hero(o, heroName, heroId)
   lg.rotate((o.rot or 0) - 0.012)
   lg.scale(o.sx or 1, o.sy or o.sx or 1)
   local fx, fy = -w / 2, -h / 2
-  lg.setColor(1, 0.8, 0.4, 0.10 + 0.05 * math.sin(t * 3))
-  for i = 1, 3 do roundRect("fill", fx - 3 * i, fy - 3 * i, w + 6 * i, h + 6 * i, 9 + 3 * i) end
+  -- золотое свечение вокруг героя: слои запечены в холст, в кадре меняется только яркость
+  if not D._heroGlow then
+    local c = newFaceCanvas(w + 20, h + 20)
+    lg.translate(w / 2 + 10, h / 2 + 10)
+    lg.setColor(1, 0.8, 0.4, 1)
+    for i = 1, 3 do
+      lg.setColor(1, 0.8, 0.4, 0.33)
+      roundRect("fill", -w / 2 - 3 * i, -h / 2 - 3 * i, w + 6 * i, h + 6 * i, 9 + 3 * i)
+    end
+    lg.pop()
+    D._heroGlow = c
+  end
+  local ga = 0.3 + 0.15 * math.sin(t * 3)
+  lg.setBlendMode("alpha", "premultiplied")
+  lg.setColor(ga, ga, ga, ga)
+  lg.draw(D._heroGlow, fx - 10, fy - 10)
+  lg.setBlendMode("alpha")
   shadow(w, h, 1)
   lg.setColor(1, 1, 1)
   lg.draw(face, fx, fy)
