@@ -167,7 +167,7 @@ local function startRun()
   local seed = app.opts.seed or os.time()
   local mode = app.opts.mode or app.mode or "tower"
   app.state = G.new({ seed = seed, hero = heroId, power = power, asc = mode == "tower" and app.asc or 0,
-    mode = mode, upg = (not PF.readonly) and app.profile.upg or nil, floor = app.opts.floor,
+    mode = mode, upg = (not PF.readonly) and M.runUpg(app.profile) or nil, floor = app.opts.floor,
     locked = (not app.allOpen) and M.lockedItems(app.profile) or nil,
     novice = (not PF.readonly) and (app.profile.runs or 0) < 3 })
   V.coachProfile = app.profile
@@ -297,6 +297,9 @@ end
 function love.resize() relayout() end
 
 -- Отрисовка только когда что-то движется: в простое кадры не рисуются.
+-- В браузере sleep — это пустой цикл, держащий процессор (на iPhone — нагрев и падение FPS);
+-- там темп задаёт сам браузер (requestAnimationFrame), спать не нужно.
+local WEB = love.system.getOS() == "Web"
 function love.run()
   love.load(love.arg.parseGameArguments(arg), arg)
   love.timer.step()
@@ -333,8 +336,8 @@ function love.run()
           app.pd, app.pu, app.pn = 0, 0, 0
         end
       end
-      love.timer.sleep(0.001)
-    else
+      if not WEB then love.timer.sleep(0.001) end
+    elseif not WEB then
       love.timer.sleep(1 / 30)
     end
   end
