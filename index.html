@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Глубины</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  /* встроенный браузер iPhone (Телеграм открывает ссылку в нём): страница не должна ни прокручиваться, ни пружинить,
+     иначе при перетаскивании карты сбоку выезжает тёмная полоса */
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0b0a0d; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  body { position: fixed; inset: 0; }
+  #canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; visibility: hidden; touch-action: none; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #c9a86a; font: 600 20px/1.4 Georgia, serif; letter-spacing: .05em; }
+</style>
+</head>
+<body>
+<div id="loading">Глубины…</div>
+<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+<script>
+  // плотность пикселей не выше 2: на iPhone (3) холст был 1170×2532 — 2.25 раза больше пикселей на каждый кадр
+  (function () {
+    var real = window.devicePixelRatio || 1;
+    window.__realDpr = real;
+    var forced = /[?&]dpr=([0-9.]+)/.exec(location.search);   // замер: ?perf&dpr=1
+    if (forced) { var fd = parseFloat(forced[1]); try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return fd; }, configurable: true }); } catch (e) {} return; }
+    if (real > 2) { try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return 2; }, configurable: true }); } catch (e) {} }
+  })();
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) {
+    try {
+      tg.ready(); tg.expand();
+      if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+      if (tg.setHeaderColor) tg.setHeaderColor('#0b0a0d');
+      if (tg.setBackgroundColor) tg.setBackgroundColor('#0b0a0d');
+    } catch (e) {}
+  }
+  var canvas = document.getElementById('canvas');
+  var loading = document.getElementById('loading');
+  function fit() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = canvas.clientWidth, h = canvas.clientHeight;
+    var W = Math.round(w * dpr), H = Math.round(h * dpr);
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  }
+  canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); location.reload(); }, false);
+  window.addEventListener('keydown', function (e) { if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) e.preventDefault(); }, false);
+  document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  // жест «назад» от края и масштаб двумя пальцами в Safari
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('touchstart', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  window.addEventListener('scroll', function () { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); });
+  // сохранения: love.js пишет в IndexedDB только на beforeunload, которого в Telegram нет
+  var syncing = false, syncAgain = false;
+  function syncSave() {
+    var FS = Module.__FS;
+    if (!FS || !window.__idbReady) return;   // пока сохранения не загружены (или IndexedDB не отвечает) — не писать
+    if (syncing) { syncAgain = true; return; }
+    syncing = true;
+    FS.syncfs(false, function (err) {
+      if (err) console.error(err);
+      syncing = false;
+      if (syncAgain) { syncAgain = false; syncSave(); }
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) syncSave(); });
+  window.addEventListener('pagehide', syncSave);
+  if (tg && tg.onEvent) { try { tg.onEvent('viewportChanged', syncSave); } catch (e) {} }
+  // вибрация
+  var VIB = { light: 10, select: 6, medium: 20, heavy: 35, success: [20, 50, 25], warning: 30, error: [40, 40, 60] };
+  function haptic(k) {
+    try {
+      var h = tg && tg.HapticFeedback;
+      if (h && tg.isVersionAtLeast && tg.isVersionAtLeast('6.1')) {
+        if (k === 'select') h.selectionChanged();
+        else if (k === 'success' || k === 'warning' || k === 'error') h.notificationOccurred(k);
+        else h.impactOccurred(k);
+      } else if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(VIB[k] || 15);
+    } catch (e) {}
+  }
+  // таблица лидеров: запросы к Worker (server/leaderboard), ответ — файлом в папку сохранений, игра его подбирает
+  var LB_API = 'https://vkrasnoperov.me/onlyup-api', lbDir = null;
+  function lbWrite(name, text) {
+    try { var FS = Module.__FS; if (FS && lbDir) FS.writeFile(lbDir + '/' + name, text); } catch (e) { console.error(e); }
+  }
+  function lbClean(s) { return String(s == null ? '' : s).replace(/[\t\n\r]/g, ' '); }
+  function lbRow(tag, r) { return [tag, r.rank, lbClean(r.name), lbClean(r.hero), r.floor, r.score, r.won ? 1 : 0, lbClean(r.items), r.asc_ || 0, r.uid || ''].join('\t'); }
+  function lb(cmd) {
+    var user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    var inTg = !!(tg && tg.initData && user && user.id);
+    if (cmd.indexOf('dir:') === 0) {
+      lbDir = cmd.slice(4);
+      try { var FS = Module.__FS; if (FS && FS.mkdirTree) FS.mkdirTree(lbDir); } catch (e) {}
+      lbWrite('lb_env.txt', ['ENV', inTg ? 1 : 0, inTg ? user.id : ''].join('\t'));
+    } else if (cmd.indexOf('top:') === 0) {
+      var board = cmd.slice(4);
+      fetch(LB_API + '/top?board=' + board + (inTg ? '&uid=' + user.id : ''))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var out = ['TOP\t' + board + '\t' + j.total];
+          j.top.forEach(function (r, i) { r.rank = i + 1; out.push(lbRow('R', r)); });
+          if (j.me) out.push(lbRow('ME', j.me));
+          lbWrite('lb_top.txt', out.join('\n'));
+        }, function () { lbWrite('lb_top.txt', 'TOPERR\t' + board); });
+    } else if (cmd.indexOf('score:') === 0) {
+      if (!inTg) return;
+      var p = cmd.slice(6).split('|');
+      fetch(LB_API + '/score', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData: tg.initData, board: p[0], floor: +p[1], score: +p[2], hero: p[3], asc: +p[4], won: p[5] === '1', items: p[6] || '' }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.rank) lbWrite('lb_score.txt', ['SCORE', p[0], j.rank, j.bestRank, j.newBest ? 1 : 0, j.total || ''].join('\t'));
+        }, function () {});
+    }
+  }
+  // сервер игры: профиль в облаке, комнаты игроков, открытые сезоны (server/leaderboard/src/index.js)
+  function netRead(name) {
+    try { var FS = Module.__FS; if (FS && lbDir) return FS.readFile(lbDir + '/' + name, { encoding: 'utf8' }); } catch (e) {}
+    return null;
+  }
+  function net(cmd) {
+    var user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    var inTg = !!(tg && tg.initData && user && user.id);
+    var post = function (path, body) {
+      return fetch(LB_API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+    };
+    if (cmd === 'seasons') {
+      fetch(LB_API + '/seasons').then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.open) lbWrite('net_seasons.txt', 'SEASONS\t' + j.open.join(',')); }, function () {});
+    } else if (cmd === 'pull') {
+      if (!inTg) { lbWrite('net_profile.txt', 'NOPROFILE'); return; }
+      post('/profile/get', { initData: tg.initData })
+        .then(function (j) { lbWrite('net_profile.txt', 'PROFILE\t' + (j.t || 0) + '\n' + (j.data || '')); },
+              function () { lbWrite('net_profile.txt', 'NOPROFILE'); });
+    } else if (cmd === 'push') {
+      if (!inTg) return;
+      var txt = netRead('net_push.txt');
+      if (!txt) return;
+      var nl = txt.indexOf('\n');
+      var h = txt.slice(0, nl).split('\t');
+      post('/profile', { initData: tg.initData, t: +h[0], runs: +h[1], n: +h[2], room: h[3] || '', data: txt.slice(nl + 1) }).catch(function () {});
+    } else if (cmd === 'rooms') {
+      fetch(LB_API + '/rooms').then(function (r) { return r.json(); })
+        .then(function (j) {
+          var out = ['ROOMS'];
+          (j.rooms || []).forEach(function (r) { out.push([r.uid, lbClean(r.name), r.n || 0].join('\t')); });
+          lbWrite('net_rooms.txt', out.join('\n'));
+        }, function () { lbWrite('net_rooms.txt', 'ROOMSERR'); });
+    } else if (cmd.indexOf('room:') === 0) {
+      fetch(LB_API + '/room?uid=' + encodeURIComponent(cmd.slice(5))).then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.room) lbWrite('net_room.txt', ['ROOM', j.uid, lbClean(j.name)].join('\t') + '\n' + j.room); }, function () {});
+    }
+  }
+  // кнопка «Назад» Telegram: показывается вне главного меню, нажатие — Escape для игры
+  var backBound = false;
+  function sendEscape() {
+    ['keydown', 'keyup'].forEach(function (type) {
+      var e = new KeyboardEvent(type, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true });
+      window.dispatchEvent(e);
+    });
+  }
+  function backButton(show) {
+    try {
+      var b = tg && tg.BackButton;
+      if (!b || !(tg.isVersionAtLeast && tg.isVersionAtLeast('6.1'))) return;
+      if (!backBound) { backBound = true; b.onClick(sendEscape); }
+      if (show) b.show(); else b.hide();
+    } catch (e) {}
+  }
+  // аналитика: события игры на сервер (server/leaderboard/src/analytics.js); только с боевого адреса
+  var AN_ON = location.hostname === 'vkrasnoperov.me' || (function () { try { return localStorage.getItem('anDev') === '1'; } catch (e) { return false; } })();
+  function anId() {
+    try {
+      var id = localStorage.getItem('anId');
+      if (!id) { id = 'a' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('anId', id); }
+      return id;
+    } catch (e) { return 'a' + Math.random().toString(36).slice(2, 14); }
+  }
+  function anDevice() {
+    var u = navigator.userAgent;
+    return /iPhone|iPad/.test(u) ? 'ios' : /Android/.test(u) ? 'android' : /Mac/.test(u) ? 'mac' : /Windows/.test(u) ? 'windows' : 'other';
+  }
+  function an(json) {
+    if (!AN_ON) return;
+    try {
+      var e = JSON.parse(json);
+      e.anon = anId();
+      if (tg && tg.initData) e.initData = tg.initData;
+      e.platform = tg && tg.initData ? 'tg-' + (tg.platform || '?') : 'web';
+      e.device = anDevice();
+      e.ver = (window.__ver || '');
+      fetch(LB_API + '/ev', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e), keepalive: true }).catch(function () {});
+    } catch (err) { console.error(err); }
+  }
+  // поделиться результатом: Telegram — выбор чата, иначе системное меню или буфер обмена
+  var SHARE_URL = 'https://t.me/onlydowngame_test_bot';
+  function share(text) {
+    try {
+      if (tg && tg.initData && tg.openTelegramLink) {
+        tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(SHARE_URL) + '&text=' + encodeURIComponent(text));
+      } else if (navigator.share) {
+        navigator.share({ text: text, url: SHARE_URL }).catch(function () {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(text + '\n' + SHARE_URL).catch(function () {});
+      }
+    } catch (e) { console.error(e); }
+  }
+  // ?bench: rAF браузера по отрезкам, которые размечает игра; в конце — таблица поверх игры
+  var rafT = [];
+  if (/[?&]bench/.test(location.search)) (function loop(t) { rafT.push(t); if (rafT.length > 4000) rafT.splice(0, 2000); requestAnimationFrame(loop); })(performance.now());
+  var benchRows = [], benchStart = 0;
+  function bench(s) {
+    var p = s.split(':');
+    if (p[0] === 'start') { benchStart = performance.now(); return; }
+    if (p[0] === 'end') {
+      var now = performance.now(), n = 0, worst = 0, prev = 0;
+      for (var i = 0; i < rafT.length; i++) if (rafT[i] >= benchStart && rafT[i] <= now) { if (prev) worst = Math.max(worst, rafT[i] - prev); prev = rafT[i]; n++; }
+      benchRows.push([p[2], p[3], Math.round(n * 1000 / (now - benchStart)), p[4], p[5], p[6], Math.round(worst)]);
+      return;
+    }
+    if (p[0] === 'done') {
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:6px;right:6px;top:60px;z-index:20;color:#cfc;background:rgba(0,0,0,.92);font:10.5px/1.45 monospace;padding:8px;border-radius:8px;white-space:pre-wrap';
+      var lines = ['ЗАМЕР ГОТОВ — сделайте скриншот', '', 'режим            игра браузер отрис логика вызовы худший', ''];
+      benchRows.forEach(function (r) {
+        function pad(x, w) { x = String(x); while (x.length < w) x += ' '; return x; }
+        lines.push(pad(r[0], 17) + pad(r[1], 5) + pad(r[2], 8) + pad(r[3], 6) + pad(r[4], 7) + pad(r[5], 7) + r[6]);
+      });
+      lines.push('', 'холст ' + p[1] + ', dpi ' + p[2] + ', экран ' + screen.width + 'x' + screen.height + '×' + (window.__realDpr || ''));
+      lines.push((tg && tg.platform ? 'Telegram ' + tg.platform + ' ' + (tg.version || '') : 'браузер') + ', ' + (navigator.userAgent.match(/OS [\d_]+|Android [\d.]+|Mac OS X [\d_]+/) || [''])[0]);
+      lines.push('', 'игра/браузер — кадров в секунду, отрис/логика — мс на кадр, худший — самый долгий кадр, мс');
+      d.textContent = lines.join('\n');
+      document.body.appendChild(d);
+    }
+  }
+  function bridge(text) {
+    if (text.indexOf('PERF') === 0) { (window.__perf = window.__perf || []).push(text); }
+    if (text.indexOf('@@') !== 0) { console.log(text); return; }
+    var cmd = text.slice(2);
+    if (cmd === 'sync') syncSave();
+    else if (cmd.indexOf('haptic:') === 0) haptic(cmd.slice(7));
+    else if (cmd.indexOf('lb:') === 0) lb(cmd.slice(3));
+    else if (cmd.indexOf('net:') === 0) net(cmd.slice(4));
+    else if (cmd.indexOf('back:') === 0) backButton(cmd.slice(5) === '1');
+    else if (cmd.indexOf('an:') === 0) an(cmd.slice(3));
+    else if (cmd.indexOf('bench:') === 0) bench(cmd.slice(6));
+    else if (cmd.indexOf('share:') === 0) share(cmd.slice(6).replace(/\\n/g, '\n'));
+  }
+  var Module = {
+    // ?perf — обычная игра со счётчиком FPS на экране; ?perf=bot — бот играет сам
+    arguments: /[?&]bench/.test(location.search) ? ['./game.love', '--bench'] : /[?&]perf=bot/.test(location.search) ? ['./game.love', '--bot', '--perf', '--seed', '5'] : (/[?&]perf/.test(location.search) ? ['./game.love', '--perf'].concat(/[?&]nodraw/.test(location.search) ? ['--nodraw'] : []) : ['./game.love']),
+    INITIAL_MEMORY: 268435456,
+    print: bridge,
+    printErr: function (t) { console.error(t); showErr(t); },
+    canvas: canvas,
+    setStatus: function (text) {
+      if (text) { loading.textContent = /Downloading|Preparing/.test(text) ? 'Глубины…' : text; }
+    },
+    totalDependencies: 0, remainingDependencies: 0,
+    monitorRunDependencies: function (left) {
+      this.remainingDependencies = left;
+      if (!left) {
+        loading.style.display = 'none';
+        canvas.style.visibility = 'visible';
+        setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 50);
+        setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 500);
+      }
+    }
+  };
+  // ошибки видны на экране (на телефоне консоли нет): только с ?perf, иначе — короткое сообщение
+  var DEBUG = /[?&](perf|bench)/.test(location.search), errs = [];
+  function showErr(t) {
+    if (!DEBUG) return;
+    errs.push(String(t)); if (errs.length > 12) errs.shift();
+    var box = document.getElementById('errbox');
+    if (!box) {
+      box = document.createElement('pre'); box.id = 'errbox';
+      box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;margin:0;padding:8px;background:rgba(0,0,0,.85);color:#f88;font:11px/1.3 monospace;white-space:pre-wrap;z-index:9;pointer-events:none';
+      document.body.appendChild(box);
+    }
+    box.textContent = errs.join('\n');
+  }
+  window.onerror = function (msg, src, line) {
+    showErr('JS: ' + msg + (src ? ' @ ' + String(src).split('/').pop() + ':' + line : ''));
+    loading.style.display = 'flex'; loading.textContent = 'Ошибка загрузки. Перезапустите.';
+  };
+  window.addEventListener('unhandledrejection', function (e) { showErr('Promise: ' + (e.reason && (e.reason.message || e.reason))); });
+  // замер браузера: сколько кадров в секунду даёт сам requestAnimationFrame, без игры
+  if (DEBUG) (function () {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;right:4px;top:40px;z-index:9;color:#9f9;background:rgba(0,0,0,.7);font:12px monospace;padding:3px 5px;pointer-events:none';
+    document.body.appendChild(d);
+    var n = 0, t0 = performance.now(), worst = 0, last = t0;
+    function tick(t) {
+      n++; worst = Math.max(worst, t - last); last = t;
+      if (t - t0 > 1000) { d.textContent = 'браузер rAF ' + Math.round(n * 1000 / (t - t0)) + ' к/с, худший ' + Math.round(worst) + ' мс'; n = 0; t0 = t; worst = 0; }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  })();
+  if (DEBUG) setTimeout(function () {
+    if (canvas.style.visibility !== 'visible') showErr('Игра не стартовала за 25 с. Загружено зависимостей: осталось ' + Module.remainingDependencies + '. Память: ' + Module.INITIAL_MEMORY);
+  }, 25000);
+  function start() { Love(Module); }
+</script>
+<script>
+  // index.html может лежать в кэше (GitHub Pages отдаёт max-age=600, Телеграм держит дольше):
+  // номер свежей сборки берём из version.json без кэша и грузим её файлы
+  (function () {
+    var V0 = '1797075262';
+    // во время выкладки GitHub Pages около минуты отдаёт 404 — файлы грузим с повторами
+    function add(src, cb, k) {
+      k = k || 0;
+      var s = document.createElement('script');
+      s.src = src + (k ? '&r=' + k : '');
+      s.onload = cb;
+      s.onerror = function () {
+        if (k < 20) { loading.textContent = 'Глубины… обновление'; setTimeout(function () { add(src, cb, k + 1); }, 3000); }
+        else window.onerror('не загрузился ' + src);
+      };
+      document.body.appendChild(s);
+    }
+    // данные игры: скачать самим (с повторами) и отдать загрузчику готовыми
+    function getData(v, cb, k) {
+      k = k || 0;
+      fetch('game.data?v=' + v + (k ? '&r=' + k : ''), { cache: k ? 'no-store' : 'default' })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(cb, function () {
+          if (k < 20) { loading.textContent = 'Глубины… обновление'; setTimeout(function () { getData(v, cb, k + 1); }, 3000); }
+          else window.onerror('не загрузились данные игры');
+        });
+    }
+    function load(v) {
+      window.__ver = v;
+      getData(v, function (buf) {
+        window.__gameData = buf;   // game.js берёт данные отсюда (патч в web/build.sh)
+        add('game.js?v=' + v, function () { add('love.js?v=' + v, start); });
+      });
+    }
+    try {
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { load(j && j.v ? j.v : V0); }, function () { load(V0); });
+    } catch (e) { load(V0); }
+  })();
+</script>
+</body>
+</html>
