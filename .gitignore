@@ -9,3 +9,7 @@ assets/packs/
 assets/art/
 docs/asset-review/
 .play/
+# атласы из лицензированных паков (зимние монстры, мебель Комнаты): в публичный репозиторий не кладём
+assets/room/
+assets/seasons/
+server/leaderboard/.wrangler/

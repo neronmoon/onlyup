@@ -77,7 +77,7 @@ H.powers.smite = { name = "Кара", cost = 5, tip = "Чем больше мо�
     G.damageVisibleEnemies(s, 2, "power")
     G.addArmor(s, n, "power")
     return true end }
-H.powers.shadow_step = { name = "Шаг в тень", cost = 3, tip = "Монстры не видят героя и не бьют мимо проходящего.", desc = "Скрытность на 2 хода",
+H.powers.shadow_step = { name = "Шаг в тень", cost = 3, tip = "Монстры не видят героя и не атакуют его.", desc = "Скрытность на 2 хода",
   apply = function(s, G) G.addStatus(s, "stealth", 2) return true end }
 H.powers.pickpocket = { name = "Обчистить", cost = 3, tip = "Чем больше монстров вокруг, тем богаче добыча.", desc = "+3 золота за каждого видимого монстра, Скрытность на 1 ход",
   apply = function(s, G)
@@ -88,13 +88,13 @@ H.powers.pickpocket = { name = "Обчистить", cost = 3, tip = "Чем б�
 H.list = {
   wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 20, armor = 2, maxMana = 10,
     items = { "apple" }, powers = { "spark", "whirl", "stance" } },
-  poisoner = { name = "Отравительница", about = "Играет с ядом: пока на ней яд, монстры, бьющие мимо, слабеют. Рискованнее, но сильнее в долгом забеге.", hp = 12, armor = 2, maxMana = 10,
+  poisoner = { name = "Отравительница", about = "Играет с ядом: пока на ней яд, атакующие монстры слабеют. Рискованнее, но сильнее в долгом забеге.", hp = 14, armor = 2, maxMana = 10,
     items = { "acid_blood" }, powers = { "miasma", "drink_venom", "spark" } },
-  necromancer = { name = "Некромант", about = "Живёт за счёт убийств: победы над слабыми монстрами дают броню, а трофеи лечат. Любит драться.", hp = 11, armor = 2, maxMana = 10,
+  necromancer = { name = "Некромант", about = "Живёт за счёт убийств: победы над слабыми монстрами дают броню, а трофеи лечат. Любит драться.", hp = 13, armor = 2, maxMana = 10,
     items = { "quiver" }, powers = { "raise_dead", "harvest", "spark" } },
-  rogue = { name = "Воровка", about = "Живёт с золота: богатеет на монстрах и прячется от ударов. Брони мало, рассчитывает на Скрытность.", hp = 13, armor = 1, maxMana = 10,
+  rogue = { name = "Воровка", about = "Живёт с золота: богатеет на монстрах и прячется от ударов. Брони мало, рассчитывает на Скрытность.", hp = 15, armor = 1, maxMana = 10,
     items = { "lucky_coin", "soft_boots" }, powers = { "shadow_step", "pickpocket", "whirl" } },
-  paladin = { name = "Паладин", about = "Крепкий и медленный: много брони и лечение. Хорош для тех, кто любит идти напролом.", hp = 20, armor = 3, maxMana = 10,
+  paladin = { name = "Паладин", about = "Крепкий и медленный: много брони и лечение. Хорош для тех, кто любит идти напролом.", hp = 21, armor = 3, maxMana = 10,
     items = { "rivets", "bandage" }, powers = { "prayer", "holy_shield", "smite" } },
   pyromancer = { name = "Пиромантка", about = "Сжигает монстров умениями, но хрупкая. Мана решает всё.", hp = 14, armor = 1, maxMana = 10,
     items = { "mana_shard", "candle" }, powers = { "fireball", "inferno", "spark" } },

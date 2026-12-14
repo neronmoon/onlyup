@@ -22,4 +22,15 @@ function P.haptic(kind)
   elseif P.mobile then love.system.vibrate(DUR[kind] or 0.02) end
 end
 
+-- поделиться: в Telegram — окно выбора чата, в браузере — системное «Поделиться» или буфер обмена,
+-- нативно — буфер обмена. Возвращает true, если текст скопирован (показать «Скопировано»).
+function P.share(text)
+  if P.web then
+    P.js("share:" .. text:gsub("\n", "\\n"))
+    return false
+  end
+  love.system.setClipboardText(text)
+  return true
+end
+
 return P

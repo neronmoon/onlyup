@@ -40,14 +40,32 @@ function P.load()
       print("profile load failed: " .. tostring(data))
     end
   end
+  M.migrate(p)
   M.ensureDaily(p, P.today())
   return p
 end
 
-function P.save(p)
+function P.save(p, fromServer)
   if P.readonly then return end
+  if not fromServer then p.t = os.time() end
   love.filesystem.write(PROFILE, dumpTable(p))
   PL.sync()
+  if P.onSave and not fromServer then P.onSave(p) end
+end
+
+-- профиль строкой (для сервера) и обратно: чужой код в профиле не выполнить — пустое окружение
+function P.serialize(p) return dumpTable(p) end
+function P.deserialize(s)
+  local f = (loadstring or load)(s)
+  if not f then return nil end
+  if setfenv then setfenv(f, {}) end
+  local ok, data = pcall(f)
+  if not ok or type(data) ~= "table" then return nil end
+  local p = M.newProfile()
+  for k, v in pairs(data) do p[k] = v end
+  M.migrate(p)
+  M.ensureDaily(p, P.today())
+  return p
 end
 
 function P.saveRun(s, extra)

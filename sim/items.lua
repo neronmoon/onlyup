@@ -9,14 +9,25 @@ local runs = tonumber(arg[1]) or 100
 local which = arg[2] or "all"
 local copies = tonumber(arg[3]) or 1
 local hero = os.getenv("CG_HERO") or "wanderer"
+local depth = tonumber(os.getenv("CG_DEPTH") or "") or 2
 
 local function play(ids)
   local wins, lvl = 0, 0
   for seed = 1, runs do
     local s = G.new({ seed = seed * 7919, hero = hero })
-    for _, id in ipairs(ids) do for _ = 1, copies do G.addItem(s, id) end end
+    math.randomseed(seed)
+    -- предмет находится не с первого хода, а на случайном этаже 2–6 (CG_FROM=1 — сразу)
+    local at = tonumber(os.getenv("CG_FROM") or "") or (2 + seed % 5)
+    local given = false
     local guard = 0
-    while not s.over and guard < 2000 do guard = guard + 1; G.act(s, B.choose(s, 2)) end
+    while not s.over and guard < 2000 do
+      guard = guard + 1
+      if not given and s.level.idx >= at and not s.pending then
+        given = true
+        for _, id in ipairs(ids) do for _ = 1, copies do G.addItem(s, id) end end
+      end
+      G.act(s, B.choose(s, depth))
+    end
     if s.won then wins = wins + 1 end
     lvl = lvl + s.level.idx
   end

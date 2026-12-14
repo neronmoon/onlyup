@@ -6,6 +6,8 @@ local FX = require("client.fx")
 local G = require("core.game")
 local M = require("core.meta")
 local SND = require("client.sfx")
+local LB = require("client.leaderboard")
+local PL = require("client.platform")
 
 local MU = { toasts = {} }
 local lg = love.graphics
@@ -246,24 +248,31 @@ function MU.drawMenu()
   local d = p.daily
   local qDone = 0
   if d then for _, q in ipairs(d.quests) do if q.done then qDone = qDone + 1 end end end
-  local lw2 = (A.W - 60) / 2
-  textC("Путь славы  " .. qDone .. "/3", 30, 790, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
-  textC("Достижения  " .. nDone .. "/" .. #M.ACH, 30 + lw2, 790, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
-  app.pathRect = { 30, 778, lw2, 44 }
-  app.achRect = { 30 + lw2, 778, lw2, 44 }
+  local lw2 = (A.W - 40) / 3
+  textC("Путь славы  " .. qDone .. "/3", 20, 790, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
+  textC("Лидеры", 20 + lw2, 790, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
+  textC("Достижения  " .. nDone .. "/" .. #M.ACH, 20 + 2 * lw2, 790, lw2, A.fonts.ui16b, { 0.88, 0.8, 0.98 })
+  app.pathRect = { 20, 778, lw2, 44 }
+  app.lbRect = { 20 + lw2, 778, lw2, 44 }
+  app.achRect = { 20 + 2 * lw2, 778, lw2, 44 }
   if qDone < 3 then
     local tw = A.fonts.ui16b:getWidth("Путь славы  " .. qDone .. "/3")
     lg.setColor(0.95, 0.25, 0.2)
-    lg.circle("fill", 30 + lw2 / 2 + tw / 2 + 9, 794, 4)
+    lg.circle("fill", 20 + lw2 / 2 + tw / 2 + 9, 794, 4)
   end
   -- улучшения за пепел
   local ul = "Улучшения  " .. (p.ash or 0)
   lg.setFont(A.fonts.ui16b)
   local ulw = A.fonts.ui16b:getWidth(ul)
-  local ux = (A.W - ulw - 22) / 2
+  local ux = A.W * 0.72 - (ulw + 22) / 2
   lg.setColor(1, 0.72, 0.42)
   lg.print(ul, ux, 838)
   D.ember(ux + ulw + 14, 849, 8)
+  -- Комната
+  local nNew = 0
+  for id, c in pairs(p.decor or {}) do nNew = nNew + c end
+  textC("Комната", 20, 838, A.W * 0.5 - 20, A.fonts.ui16b, { 0.75, 0.9, 1 })
+  app.roomRect = { 40, 828, A.W * 0.5 - 60, 40 }
   local canBuy = false
   for _, u in ipairs(M.UPGRADES) do local c = M.upgCost(p, u.id); if c and c <= (p.ash or 0) then canBuy = true end end
   if canBuy then lg.setColor(0.95, 0.25, 0.2); lg.circle("fill", ux + ulw + 30, 842, 4) end
@@ -279,12 +288,14 @@ end
 function MU.pressMenu(vx, vy)
   if inRect(vx, vy, app.soundRect) then return "sound" end
   if inRect(vx, vy, app.continueRect) then return "continue" end
-  if inRect(vx, vy, app.startRect) then app.scene = "setup"; app.setupStep = 1; return end
+  if inRect(vx, vy, app.startRect) then MU.SEL.open(); return end
   -- карусель: начало свайпа (тап по краю — соседний герой, решается на отпускании)
   if vy > 160 and vy < 600 then app.swipe = { x0 = vx, y0 = vy, dx = 0 } end
   if inRect(vx, vy, app.upgRect) then app.scene = "upg"; return end
+  if inRect(vx, vy, app.roomRect) then MU.RM.open(); return end
   if inRect(vx, vy, app.pathRect) or inRect(vx, vy, app.profileRect) then app.scene = "path"; return end
   if inRect(vx, vy, app.achRect) then app.scene = "ach"; return end
+  if inRect(vx, vy, app.lbRect) then MU.openLb(); return end
   if inRect(vx, vy, app.creditsRect) then app.scene = "credits"; return end
 end
 
@@ -404,6 +415,29 @@ function MU.drawSetup()
       lg.printf(a == 0 and ("Восхождение — добровольное усложнение, за него больше Славы. Открыто ступеней: " .. p.maxAsc) or (G.ASCENSION[a].desc .. "  Слава +" .. (15 * a) .. "%"), 80, y + 24, A.W - 160, "center")
       app.ascRects = { { 30, y - 8, 70, 60 }, { A.W - 100, y - 8, 70, 60 } }
     end
+    -- ритуал перед забегом за пепел (один на забег, тратится при старте)
+    app.ritRects = nil
+    do
+      local y = 740
+      local r = app.ritual and M.RITUAL_BY_ID[app.ritual]
+      local ash = p.ash or 0
+      local ok = not r or ash >= r.cost
+      lg.setFont(A.fonts.ui22b); lg.setColor(1, 0.85, 0.5)
+      lg.printf("‹", 40, y - 2, 40, "center")
+      lg.printf("›", A.W - 80, y - 2, 40, "center")
+      lg.setFont(A.fonts.ui16b)
+      if r then lg.setColor(ok and { 1, 0.9, 0.7 } or { 1, 0.4, 0.35 }) else lg.setColor(A.colors.text) end
+      lg.printf(r and ("Ритуал: " .. r.name .. " · " .. r.cost .. " пепла") or "Без ритуала", 80, y, A.W - 160, "center")
+      lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
+      if r then
+        lg.setColor(0.6, 0.9, 0.6); lg.printf("+ " .. r.plus, 80, y + 24, A.W - 160, "center")
+        lg.setColor(1, 0.5, 0.45); lg.printf("Цена: " .. r.minus, 80, y + 42, A.W - 160, "center")
+        if not ok then lg.setColor(A.colors.dim); lg.printf("Не хватает пепла (есть " .. ash .. ")", 80, y + 60, A.W - 160, "center") end
+      else
+        lg.printf("Сделка перед забегом: бонус за цену. Пепла: " .. ash, 80, y + 24, A.W - 160, "center")
+      end
+      app.ritRects = { { 30, y - 8, 70, 60 }, { A.W - 100, y - 8, 70, 60 } }
+    end
     app.setupNext = cta(60, 840, A.W - 120, 64, "В путь", nil, A.fonts.px20, true)
   end
 end
@@ -426,6 +460,17 @@ function MU.pressSetup(vx, vy)
   if step == 2 and app.ascRects then
     if inRect(vx, vy, app.ascRects[1]) then app.asc = math.max(0, (app.asc or 0) - 1); return end
     if inRect(vx, vy, app.ascRects[2]) then app.asc = math.min(p.maxAsc, (app.asc or 0) + 1); return end
+  end
+  if step == 2 and app.ritRects then
+    local list = { false }
+    for _, r in ipairs(M.RITUALS) do list[#list + 1] = r.id end
+    local cur = 1
+    for i, id in ipairs(list) do if id == (app.ritual or false) then cur = i end end
+    local d = inRect(vx, vy, app.ritRects[1]) and -1 or inRect(vx, vy, app.ritRects[2]) and 1 or 0
+    if d ~= 0 then
+      app.ritual = list[(cur - 1 + d) % #list + 1] or nil
+      return
+    end
   end
   if inRect(vx, vy, app.setupNext) then
     if step < 2 then app.setupStep = step + 1 else return "start" end
@@ -520,14 +565,15 @@ local CREDITS = {
     { "Иконки умений «Skill Icons»", "pbarry", "свободно, в том числе в коммерческих играх", "pbarry.itch.io/ability-icons" },
     { "Портал «Portal»", "Ruxar", "свободно, в том числе в коммерческих играх", "ruxar.itch.io/portal" },
   } },
+  { "Новогодний сезон и Комната", {
+    { "Мебель «Isometric Room Maker» и Christmas update", "Bongseng", "можно использовать в играх, без перепродажи пака", "bongseng.itch.io" },
+    { "Монстры и иконки: Monster Pack 85, Christmas icons, Winter RPG Enemies, Pixel Snowman", "Admurin, Akari21, althaj, Colorsqueaks", "бесплатные паки авторов, itch.io" },
+  } },
   { "Шрифты", {
-    { "Alegreya SC", "The Alegreya Project Authors", "SIL Open Font License 1.1" },
-    { "PT Sans", "ParaType", "SIL Open Font License 1.1" },
-    { "Press Start 2P", "CodeMan38", "SIL Open Font License 1.1" },
+    { "Alegreya SC, PT Sans, Press Start 2P", "The Alegreya Project Authors, ParaType, CodeMan38", "SIL Open Font License 1.1" },
   } },
   { "Движок", {
-    { "LÖVE", "LÖVE Development Team", "zlib", "love2d.org" },
-    { "love.js", "Davidobot и участники", "MIT", "github.com/Davidobot/love.js" },
+    { "LÖVE и love.js", "LÖVE Development Team, Davidobot", "zlib, MIT", "love2d.org · github.com/Davidobot/love.js" },
   } },
 }
 function MU.drawCredits()
@@ -551,6 +597,186 @@ function MU.drawCredits()
     y = y + 10
   end
   app.backRect = cta(A.W / 2 - 100, 884, 200, 50, "Назад", { 0.35, 0.3, 0.5 }, A.fonts.px14)
+end
+
+---------------------------------------------------------------- таблица лидеров
+function MU.openLb(board)
+  app.scene = "lb"
+  app.lbSel, app.lbItem, app.lbRows = nil, nil, {}
+  app.lbBoard = board or app.lbBoard or (app.mode == "endless" and "endless" or "tower")
+  local b = LB.boards[app.lbBoard]
+  if not b or b.stale or b.err or not b.at or love.timer.getTime() - b.at > 30 then LB.fetch(app.lbBoard) end
+end
+
+function MU.drawLb()
+  textC("Лидеры", 0, 16, A.W, A.fonts.px20, { 0.98, 0.84, 0.55 })
+  -- вкладки: текстом, выбранная подчёркнута
+  -- доска на каждый уровень открытых сезонов
+  local tabs = {}
+  for _, sid in ipairs(G.Seasons.order) do
+    if G.Seasons.isOpen(sid, app.openSeasons) then
+      for _, lid in ipairs(G.Seasons.season(sid).levels) do
+        local L = G.Seasons.level(lid)
+        tabs[#tabs + 1] = { lid, L.short or L.name }
+      end
+    end
+  end
+  app.lbTabs = {}
+  local tw = (A.W - 20) / #tabs
+  for i, t in ipairs(tabs) do
+    local x = 10 + (i - 1) * tw
+    local on = app.lbBoard == t[1]
+    textC(t[2], x, 64, tw, A.fonts.ui14, on and { 1, 0.85, 0.5 } or { 0.6, 0.56, 0.64 })
+    if on then lg.setColor(1, 0.85, 0.5); lg.rectangle("fill", x + tw / 2 - 24, 86, 48, 2) end
+    app.lbTabs[i] = { t[1], { x, 54, tw, 40 } }
+  end
+  local endless = app.lbBoard == "endless"
+  local b = LB.boards[app.lbBoard]
+  local function msg(t)
+    lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
+    lg.printf(t, 50, 380, A.W - 100, "center")
+  end
+  if not LB.web then
+    msg("Таблица лидеров работает в версии для Telegram.")
+  elseif not b or (b.loading and not b.rows) then
+    msg("Загрузка…")
+  elseif b.err and not b.rows then
+    msg("Не удалось загрузить таблицу. Проверьте интернет и откройте экран ещё раз.")
+  elseif #b.rows == 0 then
+    msg(endless and "Пока никто не записал рекорд бесконечной башни." or "Пока никто не записал рекорд башни.")
+  else
+    lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
+    lg.print("Игрок", 76, 104)
+    lg.printf(endless and "этаж · очки" or "очки", A.W - 260, 104, 230, "right")
+    app.lbRows = {}
+    local function row(r, y, mine)
+      app.lbRows[#app.lbRows + 1] = { { 20, y - 2, A.W - 40, 30 }, r }
+      if mine then lg.setColor(0.22, 0.17, 0.08, 0.95); lg.rectangle("fill", 20, y - 2, A.W - 40, 30, 8, 8) end
+      lg.setFont(A.fonts.ui16b)
+      lg.setColor(r.rank <= 3 and { 1, 0.8, 0.35 } or { 0.7, 0.66, 0.72 })
+      lg.printf(tostring(r.rank), 20, y + 3, 44, "right")
+      lg.setColor(mine and { 1, 0.9, 0.6 } or A.colors.text)
+      local name = r.name
+      while A.fonts.ui16b:getWidth(name) > 230 and #name > 1 do name = name:sub(1, -2) end
+      lg.print(name, 76, y + 3)
+      local hd = G.Heroes.list[r.hero]
+      local tx = 76 + math.min(230, A.fonts.ui16b:getWidth(name)) + 8
+      lg.setFont(A.fonts.ui12)
+      -- сложность башни: Восхождение N (в бесконечной его нет)
+      local rd = G.Seasons.diffOfAsc(r.asc)
+      if not endless and rd > 1 then
+        local tag = rd == 3 and "Лег" or "Гер"
+        local tw = A.fonts.ui12:getWidth(tag)
+        lg.setColor(0.55, 0.16, 0.14, 0.95); lg.rectangle("fill", tx, y + 6, tw + 10, 18, 4, 4)
+        lg.setColor(1, 0.78, 0.7); lg.print(tag, tx + 5, y + 7)
+        tx = tx + tw + 16
+      end
+      if hd then
+        lg.setColor(A.colors.dim)
+        lg.print(hd.name, tx, y + 7)
+      end
+      lg.setFont(A.fonts.ui16b); lg.setColor(1, 0.85, 0.5)
+      local v = endless and (r.floor .. "  ·  " .. r.score) or tostring(r.score)
+      lg.printf(v, A.W - 220, y + 3, (not endless and r.won) and 166 or 190, "right")
+      if not endless and r.won then D.icon("px_trophy", A.W - 40, y + 15, 26) end
+    end
+    local y0, n = 126, math.min(#b.rows, 20)
+    local meShown = false
+    for i = 1, n do
+      local r = b.rows[i]
+      local mine = b.me and b.me.rank == r.rank and b.me.name == r.name
+      if mine then meShown = true end
+      row(r, y0 + (i - 1) * 32, mine)
+    end
+    if b.me and not meShown then
+      lg.setColor(0.5, 0.45, 0.55); lg.printf("· · ·", 0, y0 + n * 32, A.W, "center")
+      row(b.me, y0 + n * 32 + 22, true)
+    end
+    lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
+    local note = "Всего игроков: " .. b.total
+    if LB.tg == false then note = note .. "  ·  чтобы попасть в таблицу, играйте через Telegram-бота" end
+    lg.printf(note .. "  ·  нажмите на игрока, чтобы увидеть его предметы", 20, 846, A.W - 40, "center")
+  end
+  app.backRect = cta(A.W / 2 - 100, 884, 200, 50, "Назад", { 0.35, 0.3, 0.5 }, A.fonts.px14)
+  if app.lbSel then MU.drawLbBuild(app.lbSel, endless) end
+end
+
+-- сборка игрока: предметы рекордного забега с количеством
+function MU.drawLbBuild(r, endless)
+  lg.setColor(0, 0, 0, 0.75)
+  lg.rectangle("fill", 0, 0, A.W, A.H)
+  local per, cell = 7, 66
+  local rowsN = math.max(1, math.ceil(#r.items / per))
+  local ph = 120 + rowsN * cell + 70 + (r.uid and 40 or 0)
+  local py = math.max(60, (A.H - ph) / 2)
+  lg.setColor(0.1, 0.08, 0.12, 0.98)
+  lg.rectangle("fill", 16, py, A.W - 32, ph, 12, 12)
+  app.lbPanel = { 16, py, A.W - 32, ph }
+  local hd = G.Heroes.list[r.hero]
+  textC(r.rank .. ". " .. r.name, 16, py + 14, A.W - 32, A.fonts.ui22b, { 1, 0.9, 0.6 })
+  lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
+  lg.printf((hd and hd.name .. "  ·  " or "") .. (endless and ("этаж " .. r.floor .. "  ·  ") or "") .. r.score .. " очков" .. (r.won and "  ·  победа" or ""), 16, py + 48, A.W - 32, "center")
+  if not endless then
+    local a = r.asc or 0
+    lg.setColor(a > 0 and { 1, 0.6, 0.5 } or A.colors.dim)
+    lg.printf("Сложность: " .. G.Seasons.DIFFS[G.Seasons.diffOfAsc(a)].name, 16, py + 70, A.W - 32, "center")
+  end
+  app.lbItemRects = {}
+  if #r.items == 0 then
+    lg.printf("Предметов нет.", 16, py + 100, A.W - 32, "center")
+  end
+  local x0 = (A.W - per * cell) / 2
+  for i, it in ipairs(r.items) do
+    local cx = x0 + ((i - 1) % per) * cell + cell / 2
+    local cy = py + 100 + math.floor((i - 1) / per) * cell + cell / 2
+    if G.Items.list[it.id] then
+      if app.lbItem == it.id then lg.setColor(1, 0.85, 0.5, 0.25); lg.circle("fill", cx, cy, 28) end
+      D.itemIcon(it.id, cx, cy, 40)
+      if it.n > 1 then
+        lg.setColor(0.08, 0.06, 0.1, 0.95); lg.circle("fill", cx + 18, cy + 18, 11)
+        lg.setFont(A.fonts.ui12); lg.setColor(1, 0.9, 0.6)
+        lg.printf(tostring(it.n), cx + 7, cy + 11, 22, "center")
+      end
+      app.lbItemRects[#app.lbItemRects + 1] = { { cx - cell / 2, cy - cell / 2, cell, cell }, it.id }
+    end
+  end
+  local def = app.lbItem and G.Items.list[app.lbItem]
+  local ty = py + 100 + rowsN * cell + 8
+  if def then
+    lg.setFont(A.fonts.ui16b); lg.setColor(D.itemColor(app.lbItem))
+    lg.printf(def.name, 30, ty, A.W - 60, "center")
+    lg.setFont(A.fonts.ui12); lg.setColor(A.colors.text)
+    lg.printf(def.desc, 30, ty + 22, A.W - 60, "center")
+  else
+    lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
+    lg.printf("Нажмите на предмет, чтобы прочитать описание", 30, ty + 10, A.W - 60, "center")
+  end
+  app.lbRoomRect = nil
+  if r.uid then
+    textC("Комната игрока ›", 16, ty + 58, A.W - 32, A.fonts.ui16b, { 0.75, 0.9, 1 })
+    app.lbRoomRect = { A.W / 2 - 120, ty + 48, 240, 40 }
+  end
+end
+
+function MU.pressLb(vx, vy)
+  if app.lbSel then
+    if inRect(vx, vy, app.lbRoomRect) and MU.NET then
+      MU.NET.getRoom({ uid = app.lbSel.uid, name = app.lbSel.name })
+      return
+    end
+    for _, ir in ipairs(app.lbItemRects or {}) do
+      if inRect(vx, vy, ir[1]) then app.lbItem = ir[2]; return end
+    end
+    if not inRect(vx, vy, app.lbPanel) then app.lbSel = nil; app.lbItem = nil end
+    return
+  end
+  for _, rr in ipairs(app.lbRows or {}) do
+    if inRect(vx, vy, rr[1]) then app.lbSel = rr[2]; app.lbItem = nil; return end
+  end
+  for _, t in ipairs(app.lbTabs or {}) do
+    if inRect(vx, vy, t[2]) and app.lbBoard ~= t[1] then MU.openLb(t[1]); return end
+  end
+  MU.pressBack(vx, vy)
 end
 
 ---------------------------------------------------------------- достижения
@@ -703,7 +929,7 @@ function MU.drawRewards()
   textC(s.won and "Победа" or "Вы пали", 24, 134, A.W - 48, A.fonts.px28, s.won and { 1, 0.85, 0.4 } or { 1, 0.4, 0.35 })
   lg.setFont(A.fonts.ui16b)
   lg.setColor(A.colors.text)
-  lg.printf((s.mode == "endless" and ("Этаж " .. s.level.idx) or ("Этаж " .. s.level.idx .. "/" .. G.LEVELS)) .. " · Счёт " .. (s.score or 0) .. ((s.asc or 0) > 0 and (" · Восх. " .. s.asc) or ""), 24, 180, A.W - 48, "center")
+  lg.printf((G.endless(s) and ("Этаж " .. s.level.idx) or ("Этаж " .. s.level.idx .. "/" .. G.floors(s))) .. " · Счёт " .. (s.score or 0) .. ((s.diff or 1) > 1 and (" · " .. G.Seasons.DIFFS[s.diff].name) or ""), 24, 180, A.W - 48, "center")
   if rep.newBest then
     local k = 0.75 + 0.25 * math.sin(love.timer.getTime() * 6)
     textC("Новый рекорд!", 24, 206, A.W - 48, A.fonts.px10, { 1, 0.85 * k, 0.3 })
@@ -712,8 +938,9 @@ function MU.drawRewards()
   do
     local cx, cy = A.W / 2, 312
     local hid = s.heroId or "wanderer"
+    local hasDecor = rep.decor and #rep.decor > 0
     if s.won then
-      D.hero({ x = cx, y = cy, sx = 0.6, sy = 0.6, rot = 0.03 }, G.Heroes.list[hid].name, hid)
+      D.hero({ x = hasDecor and cx - 80 or cx, y = cy, sx = 0.6, sy = 0.6, rot = 0.03 }, G.Heroes.list[hid].name, hid)
     else
       local k = s.lastHit
       D.hero({ x = cx - 48, y = cy + 6, sx = 0.6, sy = 0.6, rot = -0.32 }, G.Heroes.list[hid].name, hid)
@@ -727,6 +954,21 @@ function MU.drawRewards()
         end
         lg.setFont(A.fonts.ui14); lg.setColor(0.85, 0.55, 0.5)
         lg.printf("Сразил: " .. (k.name or G.Enemies.list[k.id].name), 24, cy + 66, A.W - 48, "center")
+      end
+    end
+  end
+  -- вещь для Комнаты: рядом с героем
+  if rep.decor and #rep.decor > 0 then
+    local R = require("core.data.room")
+    for i, d in ipairs(rep.decor) do
+      local it = R.byId[d.id]
+      local x = s.won and (A.W / 2 + 80) or (A.W / 2 + 150)
+      local y = 300 + (i - 1) * 40 - (#rep.decor - 1) * 20
+      if #rep.decor == 1 then MU.RM.icon(d.id, x, 300, 84) else MU.RM.icon(d.id, x - 40 + (i - 1) * 40, 300, 50) end
+      if i == #rep.decor then
+        lg.setFont(A.fonts.ui12)
+        lg.setColor(d.dup and A.colors.dim or MU.RM.RCOL[it.rarity])
+        lg.printf(d.dup and ("Повтор: +" .. d.coins .. " монет") or ("В Комнату: " .. it.name), x - 90, 356, 180, "center")
       end
     end
   end
@@ -791,20 +1033,25 @@ function MU.drawRewards()
       textC(name, 24, ry + 120, A.W - 48, A.fonts.ui16b, { 0.85, 0.75, 1 })
     end
   end
-  if (rep.ash or 0) > 0 then
-    local at = "+" .. rep.ash .. " пепла  ·  всего " .. (app.profile.ash or 0)
+  if (rep.ash or 0) > 0 or (rep.coins or 0) > 0 then
+    local at = "+" .. (rep.ash or 0) .. " пепла  ·  +" .. (rep.coins or 0) .. " монет дома"
     lg.setFont(A.fonts.ui16b)
     local aw = A.fonts.ui16b:getWidth(at)
     lg.setColor(1, 0.72, 0.42)
     lg.print(at, (A.W - aw) / 2 + 10, 700)
     D.ember((A.W - aw) / 2 - 6, 711, 8)
   end
-  if rep.ascUnlocked and rw.done then
-    textC("Открыто Восхождение " .. rep.ascUnlocked .. "!", 24, 728, A.W - 48, A.fonts.ui16b, { 1, 0.5, 0.4 })
+  if rep.diffUnlocked and rw.done then
+    textC("Открыта сложность: " .. G.Seasons.DIFFS[rep.diffUnlocked].name .. "!", 24, 728, A.W - 48, A.fonts.ui16b, { 1, 0.5, 0.4 })
   elseif rw.near and rw.done then
     lg.setFont(A.fonts.ui14)
     lg.setColor(1, 0.75, 0.5)
     lg.printf("Ещё чуть-чуть: «" .. rw.near.a.name .. "» " .. rw.near.v .. "/" .. rw.near.a.goal, 24, 728, A.W - 48, "center")
+  end
+  -- победа: поделиться (под панелью)
+  app.shareRect = nil
+  if rw.done and s.won then
+    app.shareRect = cta(50, 886, A.W - 100, 58, rw.copied and "Скопировано" or "Поделиться победой", nil, A.fonts.px14, true)
   end
   if rw.done then
     app.againRect = cta(50, 760, (A.W - 120) / 2, 70, "Ещё раз", nil, A.fonts.px14)
@@ -820,6 +1067,21 @@ function MU.pressRewards(vx, vy)
   local rw = MU.rw
   if not rw then return end
   if not rw.done then rw.fast = true; return end
+  if app.shareRect and inRect(vx, vy, app.shareRect) then
+    local s = rw.s
+    local hd = G.Heroes.list[s.heroId or "wanderer"]
+    local items = {}
+    for i = 1, math.min(4, #s.items) do
+      local d = G.Items.list[s.items[i].id]
+      if d and not d.cursed then items[#items + 1] = d.name end
+    end
+    local txt = "🏆 Башня пройдена! Герой: " .. hd.name .. " · счёт " .. (s.score or 0)
+      .. ((s.diff or 1) > 1 and (" · " .. G.Seasons.DIFFS[s.diff].name) or "")
+      .. (#items > 0 and ("\nСборка: " .. table.concat(items, ", ")) or "")
+      .. "\nПройдёшь выше?"
+    if PL.share(txt) then rw.copied = true end
+    return
+  end
   if inRect(vx, vy, app.againRect) then MU.rw = nil; return "again" end
   if inRect(vx, vy, app.menuRect) then MU.rw = nil; return "menu" end
 end

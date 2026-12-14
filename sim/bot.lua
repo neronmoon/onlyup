@@ -1,8 +1,26 @@
 -- Простой бот: перебор ходов с просмотром вперёд на depth ходов (клон состояния).
 local G = require("core.game")
 local Items = require("core.data.items")
+local RNG = require("core.rng")
+
+-- Честный бот: в клоне будущие карты неизвестны — генератор перемешивается,
+-- иначе бот «видит» карты, которые ещё не выпали.
+local function blindClone(s)
+  local c = G.clone(s)
+  c.rng = RNG.new(math.random(1, 2147483645))
+  return c
+end
 
 local B = {}
+
+-- замена вариантов (Торговец за золото, бесплатные от ритуала) — как у игрока;
+-- CG_NOREROLL=1 отключает
+local USE_REROLL = os.getenv("CG_NOREROLL") ~= "1"
+local function legal(s)
+  local acts = G.legal(s)
+  if USE_REROLL and s.pending and G.canReroll(s) then acts[#acts + 1] = { type = "reroll" } end
+  return acts
+end
 
 local rarityScore = { common = 6, rare = 10, epic = 13, legendary = 16 }
 
@@ -25,9 +43,9 @@ B.evaluate = evaluate
 local function search(s, depth)
   if depth == 0 or s.over then return evaluate(s) end
   local best = -math.huge
-  local acts = G.legal(s)
+  local acts = legal(s)
   for i = 1, #acts do
-    local c = G.clone(s)
+    local c = blindClone(s)
     G.act(c, acts[i])
     local v = search(c, depth - 1)
     if v > best then best = v end
@@ -37,10 +55,10 @@ end
 
 function B.choose(s, depth)
   depth = depth or 2
-  local acts = G.legal(s)
+  local acts = legal(s)
   local best, bestA = -math.huge, acts[1]
   for i = 1, #acts do
-    local c = G.clone(s)
+    local c = blindClone(s)
     G.act(c, acts[i])
     local v = search(c, depth - 1)
     if v > best then best, bestA = v, acts[i] end

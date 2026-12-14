@@ -3,6 +3,8 @@ local A = require("client.assets")
 local G = require("core.game")
 
 local D = {}
+D.skip = {} -- замер: части карты, которые не рисовать (?bench&skip=)
+D.PASSES = { "shadow", "face", "ground", "sprite", "over", "text" }
 D.CW, D.CH = 136, 190 -- пропорции игральной карты 5:7
 D.GAP = 26
 local S = require("client.sprites")
@@ -180,12 +182,15 @@ local frameCol = {
   shield = { 0.5, 0.55, 0.62 }, gold = { 0.72, 0.58, 0.24 }, heart = { 0.66, 0.26, 0.38 }, toxin = { 0.34, 0.56, 0.26 },
   blade = { 0.55, 0.57, 0.64 }, chest = { 0.58, 0.4, 0.22 }, trophy_chest = { 0.62, 0.6, 0.52 },
   curse_chest = { 0.45, 0.2, 0.52 }, merchant = { 0.26, 0.5, 0.4 }, hero = { 0.85, 0.66, 0.3 },
-  shrine = { 0.8, 0.68, 0.3 }, trace = { 0.48, 0.42, 0.36 },
+  shrine = { 0.8, 0.68, 0.3 }, trace = { 0.48, 0.42, 0.36 }, gift = { 0.72, 0.2, 0.22 },
 }
 
 local function cardKey(card)
+  if card.loot then return "loot" end
+  if card.kind == "choice" then return "c:" .. (card.cat or "find") end
   if card.kind == "item" then return "i:" .. card.id end
   if card.kind == "trace" then return "t:" .. card.id end
+  if card.kind == "shrine" then return "shrine:" .. (D.season or "") end
   return card.kind
 end
 
@@ -210,9 +215,11 @@ local CATS = {
 }
 D.CATS = CATS
 local SUPPLY = { potion = true, mana = true, shield = true, gold = true, heart = true, blade = true }
-local FIND = { chest = true, trophy_chest = true, curse_chest = true, merchant = true }
+local FIND = { chest = true, trophy_chest = true, curse_chest = true, merchant = true, gift = true }
 function D.category(card)
   local k = card.kind
+  if card.loot then return "find" end
+  if k == "choice" then return card.cat or "find" end
   if k == "enemy" or k == "boss" then return "monster" end
   if SUPPLY[k] then return "supply" end
   if k == "item" then return "item" end
@@ -235,6 +242,48 @@ local function newFaceCanvas(w, h)
   lg.clear(0, 0, 0, 0)
   return cv
 end
+
+-- Атлас запечённого: лица карт, тени, рубашка, свечение героя лежат в одной текстуре, и слой
+-- поля (D.card pass) склеивается в один вызов отрисовки. Место выдаётся полками; кончилось —
+-- атлас очищается целиком, всё запечённое рисуется заново (слоты прошлого поколения не годны).
+local ATL = { size = 1024, gen = 0 }
+local function atlasReset()
+  if not ATL.cv then
+    -- без MSAA: в MSAA-холст, который дорисовывают по частям, прошлые места не сохраняются (десктоп)
+    ATL.cv = lg.newCanvas(ATL.size, ATL.size, { dpiscale = A.dpi or 1 })
+  end
+  lg.push("all")
+  lg.setCanvas(ATL.cv)
+  lg.setScissor()
+  lg.clear(0, 0, 0, 0)
+  lg.pop()
+  ATL.x, ATL.y, ATL.rowH = 0, 0, 0
+  ATL.gen = ATL.gen + 1
+end
+local function atlasAlloc(w, h)
+  local pw, ph = math.ceil(w) + 4, math.ceil(h) + 4
+  if ATL.x + pw > ATL.size then ATL.x, ATL.y, ATL.rowH = 0, ATL.y + ATL.rowH, 0 end
+  if ATL.y + ph > ATL.size then return nil end
+  local x, y = ATL.x + 2, ATL.y + 2
+  ATL.x, ATL.rowH = ATL.x + pw, math.max(ATL.rowH, ph)
+  return x, y
+end
+-- место в атласе w×h; дальше рисовать как в newFaceCanvas (0,0 — угол места) и закончить lg.pop()
+local function newSlot(w, h)
+  if not ATL.cv then atlasReset() end
+  local x, y = atlasAlloc(w, h)
+  if not x then atlasReset(); x, y = atlasAlloc(w, h) end
+  lg.push("all")
+  lg.setCanvas(ATL.cv)
+  lg.setScissor()
+  lg.origin()
+  lg.translate(x, y)
+  ATL.ox, ATL.oy = x, y
+  return { q = lg.newQuad(x, y, w, h, ATL.size, ATL.size), gen = ATL.gen, w = w, h = h }
+end
+local function live(slot) return slot and slot.gen == ATL.gen end
+local function drawSlot(slot, x, y) lg.draw(ATL.cv, slot.q, x, y) end
+D.drawSlot = drawSlot
 
 -- лёгкая фактура бумаги: мягкие пятна светлее/темнее и волокна (края не пачкаем — грязь у края значит удар).
 -- Одна текстура на размер карты и вариант, обрезана по скруглённому краю.
@@ -302,12 +351,12 @@ end
 
 -- рубашка: карта ещё в тумане
 local function makeBack(w, h)
-  local cv = newFaceCanvas(w, h)
+  local cv = newSlot(w, h)
   paper(w, h, 77)
   local x, y, bw, bh = 8, 8, w - 16, h - 16
   lg.setColor(0.36, 0.13, 0.13)
   roundRect("fill", x, y, bw, bh, 5)
-  lg.setScissor(x, y, bw, bh)
+  lg.setScissor(ATL.ox + x, ATL.oy + y, bw, bh)
   lg.setLineWidth(1)
   lg.setColor(0.58, 0.26, 0.2, 0.55)
   for k = -h, w + h, 12 do
@@ -328,6 +377,7 @@ local function makeBack(w, h)
 end
 
 local function typeCol(card)
+  if card.loot then return frameCol.chest end
   return frameCol[card.kind] or (card.kind == "item" and D.itemColor(card.id)) or { 0.4, 0.4, 0.45 }
 end
 
@@ -344,31 +394,39 @@ end
 
 -- лицо карты целиком для одной карты: бумага + грязь направления удара + название + нижние точки.
 -- Всё это не меняется от кадра к кадру, поэтому рисуется в холст один раз.
-local fullCache, fullCount = {}, 0
+local fullCache = {}
 local function getFullFace(card, w, h, cat, col, label, drawExtras)
   local key = cardKey(card) .. ":" .. (card.id or "") .. ":" .. w .. "x" .. h .. ":" .. (label or "") .. ":" .. (card.kind == "enemy" and card.zone or "")
   local img = fullCache[key]
-  if img then return img end
-  if fullCount > 90 then
-    for _, c in pairs(fullCache) do c:release() end
-    fullCache, fullCount = {}, 0
-  end
+  if live(img) then return img end
   local base = getFace(card, w, h)
-  local cv = newFaceCanvas(w, h)
+  local cv = newSlot(w, h)
   lg.setColor(1, 1, 1, 1)
   lg.draw(base, 0, 0)
   lg.translate(w / 2, h / 2)
   drawExtras()
   lg.pop()
   fullCache[key] = cv
-  fullCount = fullCount + 1
   return cv
 end
 
+-- лицо героя: копия бумаги в атласе, чтобы свечение, тень и лицо шли из одной текстуры
+local heroFace
+local function getHeroFace(w, h)
+  if live(heroFace) and heroFace.w == w then return heroFace end
+  local base = getFace({ kind = "hero" }, w, h)
+  heroFace = newSlot(w, h)
+  lg.setColor(1, 1, 1, 1)
+  lg.draw(base, 0, 0)
+  lg.pop()
+  return heroFace
+end
+
+local backCache = {}
 local function getBack(w, h)
-  local key = "back:" .. w .. "x" .. h
-  if not cache[key] then cache[key] = makeBack(w, h) end
-  return cache[key]
+  local key = w .. "x" .. h
+  if not live(backCache[key]) then backCache[key] = makeBack(w, h) end
+  return backCache[key]
 end
 
 -- карты лежат чуть неровно: свой наклон и сдвиг у каждой
@@ -388,8 +446,8 @@ local shadowCache = {}
 local function shadow(w, h, a)
   local key = w .. "x" .. h
   local c = shadowCache[key]
-  if not c then
-    c = newFaceCanvas(w + 12, h + 16)
+  if not live(c) then
+    c = newSlot(w + 12, h + 16)
     lg.translate(w / 2 + 3, h / 2 + 3)
     for i = 3, 0, -1 do
       lg.setColor(0, 0, 0, 0.13)
@@ -398,10 +456,11 @@ local function shadow(w, h, a)
     lg.pop()
     shadowCache[key] = c
   end
-  lg.setBlendMode("alpha", "premultiplied")
+  -- в слое теней (D.card pass "shadow") режим смешивания ставит поле один раз на все карты
+  if not D.shadowPass then lg.setBlendMode("alpha", "premultiplied") end
   lg.setColor(a, a, a, a)
-  lg.draw(c, -w / 2 - 3, -h / 2 - 3)
-  lg.setBlendMode("alpha")
+  drawSlot(c, -w / 2 - 3, -h / 2 - 3)
+  if not D.shadowPass then lg.setBlendMode("alpha") end
 end
 
 -- значок рядом с числом: что именно означает цифра
@@ -481,8 +540,11 @@ D.getFace = getFace
 -- какой спрайт рисовать на карте: name, tint
 local function spriteFor(card)
   local k = card.kind
-  if k == "enemy" then return S.enemy[card.id] end
+  if k == "choice" then return card.sprite, card.tint end
+  if k == "enemy" then local e = S.enemy[card.id]; if type(e) == "table" then return e[1], e[2] end; return e end
+  if k == "shrine" and D.season and S.shrineBy[D.season] then return S.shrineBy[D.season] end
   if k == "trace" then return S.trace[card.id] end
+  if card.loot then return "chest_full_open" end
   if k == "boss" then local b = S.boss[card.id] or { "big_demon" }; return b[1], b[2] end
   if k == "item" then local n = D.itemSprite(card.id); return n or "px_gem", (not n) and D.itemColor(card.id) or nil end
   return S.kind[k]
@@ -494,7 +556,7 @@ D.spriteFor = spriteFor
 local ZONE_ICON = { front = "sk_4_1", fan = "sk_4_4", lunge = "sk_4_5" }
 D.ZONE_ICON = ZONE_ICON
 -- направление удара: мягкое красное свечение у нижнего края карты — внизу слева, по центру
--- или справа, туда, куда монстр бьёт проходящего мимо. Без значков: догадаться можно по свету.
+-- или справа, туда, куда атакует монстр. Без значков: догадаться можно по свету.
 local glowCache = {}
 -- маска по ширине: где бьёт монстр (соседние пятна сливаются)
 local function zoneMask(u, cells)
@@ -566,7 +628,7 @@ local function zoneMarks(card, w, h, a) zoneGlow(card, w, h, a) end
 
 
 -- статусы: цвет и маленькая векторная иконка (капля яда, перечёркнутый глаз, луна, молния, щит)
-local ST_COL = { poison = { 0.32, 0.62, 0.2 }, blind = { 0.45, 0.33, 0.72 }, stealth = { 0.35, 0.45, 0.65 }, powerless = { 0.85, 0.45, 0.12 }, guard = { 0.45, 0.5, 0.58 } }
+local ST_COL = { poison = { 0.32, 0.62, 0.2 }, blind = { 0.45, 0.33, 0.72 }, stealth = { 0.35, 0.45, 0.65 }, powerless = { 0.85, 0.45, 0.12 }, guard = { 0.45, 0.5, 0.58 }, chill = { 0.3, 0.6, 0.85 } }
 D.ST_COL = ST_COL
 local function statusIcon(k, x, y, r, a, col)
   col = col or { 1, 1, 1 }
@@ -588,6 +650,13 @@ local function statusIcon(k, x, y, r, a, col)
     lg.polygon("fill", x + r * 0.2, y - r, x - r * 0.6, y + r * 0.15, x - r * 0.05, y + r * 0.15, x - r * 0.25, y + r, x + r * 0.6, y - r * 0.15, x + r * 0.05, y - r * 0.15)
   elseif k == "guard" then
     lg.polygon("fill", x - r * 0.75, y - r * 0.75, x + r * 0.75, y - r * 0.75, x + r * 0.7, y + r * 0.1, x, y + r, x - r * 0.7, y + r * 0.1)
+  elseif k == "chill" then
+    -- снежинка: три перекрещённые линии
+    lg.setLineWidth(math.max(1, r * 0.25))
+    for i = 0, 2 do
+      local an = i * math.pi / 3
+      lg.line(x - math.cos(an) * r, y - math.sin(an) * r, x + math.cos(an) * r, y + math.sin(an) * r)
+    end
   end
 end
 D.statusIcon = statusIcon
@@ -612,20 +681,22 @@ function D.ember(x, y, r, a)
   lg.setColor(1, 0.82, 0.35, a)
   lg.polygon("fill", x, y - r * 0.35, x + r * 0.4, y + r * 0.35, x, y + r * 0.8, x - r * 0.4, y + r * 0.35)
 end
-local ST_ORDER = { "poison", "blind", "powerless", "stealth", "guard" }
+local ST_ORDER = { "poison", "blind", "powerless", "chill", "stealth", "guard" }
 
 local function valueText(card, shownV)
   local k = card.kind
+  if card.loot then return nil end
   if k == "enemy" or k == "boss" or k == "potion" or k == "mana" or k == "shield" or k == "gold" or k == "toxin" or k == "blade" or k == "heart" then
     return tostring(shownV or card.v)
   end
-  if k == "trace" and G.TRACES[card.id].fx then return tostring(card.v) end
+  if k == "trace" and G.TRACES[card.id].fx and G.TRACES[card.id].fx ~= "slide" then return tostring(card.v) end
 end
 
 local function labelFor(card)
   local k = card.kind
+  if k == "choice" then return card.title end
   if k == "enemy" then return G.Enemies.list[card.id].name
-  elseif k == "boss" then return card.name
+  elseif k == "boss" then return card.loot and "Сокровища босса" or card.name
   elseif k == "item" then return G.Items.list[card.id].name
   elseif k == "chest" then return "Сундук"
   elseif k == "merchant" then return "Торговец"
@@ -638,7 +709,8 @@ local function labelFor(card)
   elseif k == "shield" then return "Щит"
   elseif k == "heart" then return "Сердце"
   elseif k == "blade" then return "Клинок"
-  elseif k == "shrine" then return "Портал"
+  elseif k == "shrine" then return (D.season == "newyear") and "Ёлка" or "Портал"
+  elseif k == "gift" then return "Подарок"
   elseif k == "trace" then return G.TRACES[card.id].name end
 end
 
@@ -653,12 +725,27 @@ end
 D.plate = plate
 
 -- o: {x,y,sx,sy,rot,a,flash,shownV,fog,blind,hl}
-function D.card(card, o)
+-- поверженный умениями босс (сила 0) рисуется сундуком с сокровищами
+local lootCards = setmetatable({}, { __mode = "k" })
+local function lootFor(card)
+  local l = lootCards[card]
+  if not l then
+    l = { kind = "boss", loot = true, id = card.id, name = card.name, v = 0, uid = card.uid }
+    lootCards[card] = l
+  end
+  return l
+end
+
+-- pass: nil — карта целиком; иначе один слой ("shadow", "face", "ground", "sprite", "over").
+-- Поле рисуется слоями по всем картам: одинаковые текстуры подряд склеиваются в один вызов
+-- отрисовки. В Safari на iPhone кадр дорожает с числом вызовов (91 вызов — 18 к/с).
+function D.card(card, o, pass)
+  if card.kind == "boss" and (o.shownV or card.v) <= 0 then card = lootFor(card) end
   local w, h = D.CW, D.CH
   local wide = (card.kind == "boss" or card.kind == "shrine") and not o.narrow
   if wide then w = D.CW * 3 + 2 * D.GAP end
   if card.kind == "path" then
-    if o.reach then
+    if o.reach and (not pass or pass == "over") then
       -- свободная клетка, куда можно шагнуть: пульсирующая рамка и подпись
       local k = 0.55 + 0.25 * math.sin(love.timer.getTime() * 4)
       lg.setColor(1, 0.85, 0.45, 0.08 * (o.a or 1))
@@ -691,7 +778,10 @@ function D.card(card, o)
   lg.rotate((o.rot or 0) + j[1] * js)
   lg.scale(o.sx or 1, o.sy or o.sx or 1)
   local fx, fy = -w / 2, -h / 2
-  shadow(w, h, a)
+  if pass == "shadow" or not pass then
+    if not D.skip.shadow then shadow(w, h, a) end
+    if pass then lg.pop(); return end
+  end
   local hl = function()
     if not o.hl then return end
     lg.setColor(1, 0.86, 0.45, (0.6 + 0.3 * math.sin(t * 6)) * a)
@@ -699,16 +789,18 @@ function D.card(card, o)
     roundRect("line", fx - 4, fy - 4, w + 8, h + 8, 12)
   end
   if o.fog then
-    lg.setColor(1, 1, 1, a)
-    lg.draw(getBack(w, h), fx, fy)
-    hl()
+    if not pass or pass == "face" then
+      lg.setColor(1, 1, 1, a)
+      drawSlot(getBack(w, h), fx, fy)
+    end
+    if not pass or pass == "over" then hl() end
     lg.pop()
     return
   end
   local col = typeCol(card)
   local cat = catOf(card)
   local label = labelFor(card)
-  local face = getFullFace(card, w, h, cat, col, label, function()
+  local face = (not pass or pass == "face" or pass == "over") and getFullFace(card, w, h, cat, col, label, function()
     zoneGlow(card, w, h, 1)
     if label then cardLabel(label, w, h, 1, cat.ink) end
     local pc0 = cat.dark and cat.ink or col
@@ -716,27 +808,34 @@ function D.card(card, o)
     pip(-w / 2 + 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
     pip(w / 2 - 15, h / 2 - BOT / 2 - 1, pc, 1, 3.5)
   end)
-  lg.setColor(1, 1, 1, a)
-  lg.draw(face, fx, fy)
+  if not pass or pass == "face" then
+    lg.setColor(1, 1, 1, a)
+    if not D.skip.face then drawSlot(face, fx, fy) end
+    if pass then lg.pop(); return end
+  end
 
   -- картинка в окне
   local name, tint = spriteFor(card)
-  if name then
+  if name and not D.skip.sprite and (not pass or pass == "ground" or pass == "sprite") then
     -- картинка по центру окна (у монстра снизу место под схему удара)
     local bottom = h / 2 - BOT - 6
     local top = fy + TOP + 4
     local maxW = w - 26
     local lo, hi = 3, 5
     if wide then maxW, lo, hi = 200, 3, 4 end
+    if card.loot then lo, hi = 5, 6 end
     if card.kind == "enemy" then hi = 6 end
     if name == "portal" then lo, hi = 1, 2 end
     local sc = S.fit(name, maxW, bottom - top, lo, hi)
     local sh = (S.defs[name] and S.defs[name].bh or 10) * sc
     local ground = math.floor(top + (bottom - top + sh) / 2 + 0.5)
-    local still = (card.kind == "chest" or card.kind == "trophy_chest" or card.kind == "curse_chest" or card.kind == "gold") and 1 or nil
-    lg.setColor(0.35, 0.25, 0.15, 0.25 * a)
-    local sw = (S.defs[name] and S.defs[name].bw or 10) * sc * 0.45
-    lg.ellipse("fill", 0, ground, sw, 4)
+    local still = (card.loot or card.kind == "chest" or card.kind == "trophy_chest" or card.kind == "curse_chest" or card.kind == "gold") and 1 or nil
+    if not pass or pass == "ground" then
+      lg.setColor(0.35, 0.25, 0.15, 0.25 * a)
+      local sw = (S.defs[name] and S.defs[name].bw or 10) * sc * 0.45
+      lg.ellipse("fill", 0, ground, sw, 4)
+    end
+    if pass == "ground" then lg.pop(); return end
     if tint then lg.setColor(tint[1], tint[2], tint[3], a) else lg.setColor(1, 1, 1, a) end
     S.draw(name, 0, ground, { scale = sc, t = t, phase = S.phase(card), frame = still, fps = name == "portal" and 14 or nil })
     if card.kind == "trophy_chest" then
@@ -750,32 +849,49 @@ function D.card(card, o)
       lg.setBlendMode("alpha")
     end
   end
+  if pass == "ground" or pass == "sprite" then lg.pop(); return end
+  local onlyText = pass == "text"
+  if not onlyText then
+  if card.kind == "choice" then
+    if card.power then D.powerIcon(card.power, 0, fy + TOP + (h - TOP - BOT) / 2 - 2, 30, a) end
+    if card.locked then
+      lg.setColor(0.05, 0.04, 0.06, 0.55 * a)
+      roundRect("fill", fx, fy, w, h, 8)
+      D.icon("px_lock", 0, -6, 34, nil, a)
+    end
+  end
   hl()
   if (o.flash or 0) > 0 then
     lg.setBlendMode("add")
     lg.setColor(1, 1, 1, o.flash * 0.5 * a)
-    lg.draw(face, fx, fy)
+    drawSlot(face, fx, fy)
     lg.setBlendMode("alpha")
   end
   -- индекс и точки в углах
+  end
+  if D.skip.text then lg.pop(); return end
   local vt = valueText(card, o.shownV)
   if vt and o.blind and card.kind == "enemy" then vt = "?" end
   local tfx = card.kind == "trace" and G.TRACES[card.id].fx
-  local hasStatus = (card.kind == "enemy" and card.status) or ((tfx == "poison" or tfx == "blind" or tfx == "powerless") and tfx) or nil
+  local hasStatus = (card.kind == "enemy" and card.status) or ((tfx == "poison" or tfx == "blind" or tfx == "powerless" or tfx == "chill") and tfx) or nil
   local sk = card.kind
   if card.kind == "trace" then sk = tfx == "dmg" and "enemy" or "trace" end
   if vt then
     local big = card.kind == "boss" and not o.narrow
     local plus = (card.kind == "potion" or card.kind == "mana" or card.kind == "gold" or card.kind == "heart") and vt ~= "?"
     plus = plus or tfx == "trophy"
-    local tw = index((plus and "+" or "") .. vt, fx + 13, fy + TOP / 2 + 2, cat.dark and cat.ink or inkFor(sk), a, big)
+    local txt = (plus and "+" or "") .. vt
+    local tw = (big and A.fonts.card34 or A.fonts.card22):getWidth(txt)
+    if not pass or onlyText then index(txt, fx + 13, fy + TOP / 2 + 2, cat.dark and cat.ink or inkFor(sk), a, big) end
     local over = cat.dark and cat.ink or nil
-    if big then
+    if onlyText then
+    elseif big then
       suit(sk, fx + 13 + tw + 18, fy + TOP / 2 + 2, a, 28, over)
     else
       suit(sk, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16, over)
     end
   end
+  if onlyText then lg.pop(); return end
   corners(w, h, cat.dark and cat.ink or col, a, vt ~= nil, hasStatus, true)
   if hasStatus then
     -- кружок с иконкой: «при ударе накладывает»
@@ -790,7 +906,7 @@ end
 -- карточка героя; o.run — бежит (перетаскивание), o.flash — получил урон
 function D.hero(o, heroName, heroId)
   local w, h = D.CW, D.CH
-  local face = getFace({ kind = "hero" }, w, h)
+  local face = getHeroFace(w, h)
   local t = love.timer.getTime()
   lg.push()
   lg.translate(o.x, o.y)
@@ -798,8 +914,8 @@ function D.hero(o, heroName, heroId)
   lg.scale(o.sx or 1, o.sy or o.sx or 1)
   local fx, fy = -w / 2, -h / 2
   -- золотое свечение вокруг героя: слои запечены в холст, в кадре меняется только яркость
-  if not D._heroGlow then
-    local c = newFaceCanvas(w + 20, h + 20)
+  if not live(D._heroGlow) then
+    local c = newSlot(w + 20, h + 20)
     lg.translate(w / 2 + 10, h / 2 + 10)
     lg.setColor(1, 0.8, 0.4, 1)
     for i = 1, 3 do
@@ -812,11 +928,13 @@ function D.hero(o, heroName, heroId)
   local ga = 0.3 + 0.15 * math.sin(t * 3)
   lg.setBlendMode("alpha", "premultiplied")
   lg.setColor(ga, ga, ga, ga)
-  lg.draw(D._heroGlow, fx - 10, fy - 10)
-  lg.setBlendMode("alpha")
+  drawSlot(D._heroGlow, fx - 10, fy - 10)
+  D.shadowPass = true
   shadow(w, h, 1)
+  D.shadowPass = false
+  lg.setBlendMode("alpha")
   lg.setColor(1, 1, 1)
-  lg.draw(face, fx, fy)
+  drawSlot(face, fx, fy)
   local base = S.hero[heroId or "wanderer"] or "knight_m"
   local name = base
   if (o.flash or 0) > 0.15 and S.has(base .. "_hit") then name = base .. "_hit"
@@ -832,43 +950,35 @@ function D.hero(o, heroName, heroId)
   if (o.flash or 0) > 0 then
     lg.setBlendMode("add")
     lg.setColor(1, 0.3, 0.3, o.flash * 0.6)
-    lg.draw(face, fx, fy)
+    drawSlot(face, fx, fy)
     lg.setBlendMode("alpha")
   end
   local col = frameCol.hero
   local pc = { col[1] * 0.85, col[2] * 0.85, col[3] * 0.85 }
-  -- здоровье и броня героя — индексы его карты
-  if o.hp then
-    suit("potion", fx + 18, fy + TOP / 2 + 2, 1, 14)
-    local tw = index(tostring(o.hp), fx + 27, fy + TOP / 2 + 2, INK_RED, 1)
-    lg.setFont(A.fonts.ui12)
-    lg.setColor(INK[1], INK[2], INK[3], 0.6)
-    lg.print("/" .. o.maxHp, fx + 28 + tw, fy + TOP / 2 - 1)
-  else
-    pip(fx + 15, fy + TOP / 2 + 2, pc, 1)
-  end
-  if o.armor and o.armor > 0 then
-    lg.setFont(A.fonts.card22)
+  -- здоровье и броня героя — индексы его карты; мана — внизу слева: флакон, число и «/цена умения».
+  -- Сначала все значки, потом тексты по шрифтам: так они склеиваются в три вызова отрисовки.
+  local ty, my = fy + TOP / 2 + 2, h / 2 - TOP / 2 - 2
+  local mana = o.cost and o.cost > 0
+  local armor = o.armor and o.armor > 0
+  local f22 = A.fonts.card22
+  if o.hp then suit("potion", fx + 18, ty, 1, 14) else pip(fx + 15, ty, pc, 1) end
+  if armor then suit("shield", w / 2 - 16, ty, 1, 14) else pip(w / 2 - 15, ty, pc, 1) end
+  if mana then suit("mana", fx + 18, my, 1, 14) end
+  local hpw = o.hp and index(tostring(o.hp), fx + 27, ty, INK_RED, 1)
+  if armor then
     local s = tostring(o.armor)
-    local sw = A.fonts.card22:getWidth(s)
     lg.setColor(0.3, 0.36, 0.44)
-    lg.print(s, w / 2 - 25 - sw, fy + TOP / 2 + 2 - A.fonts.card22:getHeight() / 2)
-    suit("shield", w / 2 - 16, fy + TOP / 2 + 2, 1, 14)
-  else
-    pip(w / 2 - 15, fy + TOP / 2 + 2, pc, 1)
+    lg.print(s, w / 2 - 25 - f22:getWidth(s), ty - f22:getHeight() / 2)
   end
-  -- мана — индекс внизу слева, как здоровье сверху: флакон, число и «/цена умения»
-  if o.cost and o.cost > 0 then
-    local m, n = o.mana or 0, o.cost
-    local my = h / 2 - TOP / 2 - 2
-    local full = m >= n
-    suit("mana", fx + 18, my, 1, 14)
-    local mc = full and { 0.2, 0.42, 0.95 } or { 0.22, 0.36, 0.7 }
-    local tw = index(tostring(m), fx + 27, my, mc, 1)
-    lg.setFont(A.fonts.ui12)
-    lg.setColor(INK[1], INK[2], INK[3], 0.6)
-    lg.print("/" .. n, fx + 28 + tw, my - 3)
+  local mw
+  if mana then
+    local mc = (o.mana or 0) >= o.cost and { 0.2, 0.42, 0.95 } or { 0.22, 0.36, 0.7 }
+    mw = index(tostring(o.mana or 0), fx + 27, my, mc, 1)
   end
+  lg.setFont(A.fonts.ui12)
+  lg.setColor(INK[1], INK[2], INK[3], 0.6)
+  if o.hp then lg.print("/" .. o.maxHp, fx + 28 + hpw, fy + TOP / 2 - 1) end
+  if mana then lg.print("/" .. o.cost, fx + 28 + mw, my - 3) end
   -- статусы прямо на карте: оттенок + значки с числом у левого края
   local st = o.st or {}
   if (st.poison or 0) > 0 then

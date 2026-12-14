@@ -10,6 +10,11 @@ local PF = require("client.profile")
 local MU = require("client.meta_ui")
 local SND = require("client.sfx")
 local PL = require("client.platform")
+local LB = require("client.leaderboard")
+local AN = require("client.analytics")
+local SEL = require("client.select")
+local RM = require("client.room")
+local NET = require("client.net")
 
 local lg = love.graphics
 local app = {
@@ -32,15 +37,30 @@ local function parseArgs(args)
     elseif a == "--seed" then o.seed = tonumber(args[i + 1]); i = i + 1
     elseif a == "--hero" then o.hero = args[i + 1]; i = i + 1
     elseif a == "--mode" then o.mode = args[i + 1]; i = i + 1
+    elseif a == "--tower" then o.tower = args[i + 1]; i = i + 1
+    elseif a == "--diff" then o.diff = tonumber(args[i + 1]); i = i + 1
     elseif a == "--floor" then o.floor = tonumber(args[i + 1]); i = i + 1
+    elseif a == "--ritual" then o.ritual = args[i + 1]; i = i + 1
     elseif a == "--scene" then o.scene = args[i + 1]; i = i + 1
+    elseif a == "--lbshot" then o.lbshot = true
     elseif a == "--perf" then o.perf = true
+  elseif a == "--nodraw" then o.nodraw = true
+  elseif a:sub(1, 7) == "--skip=" then o.skip = {}; for k in a:sub(8):gmatch("[^,]+") do o.skip[k] = true end
+  elseif a:sub(1, 7) == "--only=" then o.only = {}; for k in a:sub(8):gmatch("[^,]+") do o.only[k] = true end
+  elseif a == "--bench" then o.bench = true; o.perf = true
     elseif a == "--fast" then o.fast = true
     elseif a == "--skip" then o.skip = tonumber(args[i + 1]); i = i + 1
     elseif a == "--dragtest" then o.dragtest = true
     elseif a == "--menushot" then o.menushot = true
+    elseif a == "--selshot" then o.selshot = true
+  elseif a == "--roomshot" then o.roomshot = true
+  elseif a == "--icetest" then o.icetest = true
+  elseif a == "--infotest" then o.infotest = true
+  elseif a == "--invtest" then o.invtest = true
+  elseif a == "--transtest" then o.transtest = true
     elseif a == "--tipshot" then o.tipshot = true; o.dragtest = true; o.notdrag = true
     elseif a == "--rewardshot" then o.rewardshot = true
+    elseif a == "--god" then o.god = true
     elseif a == "--sndbench" then o.sndbench = true
     elseif a == "--pathshot" then o.pathshot = args[i + 1]; i = i + 1
     elseif a == "--info" then o.info = args[i + 1]; i = i + 1
@@ -84,6 +104,7 @@ end
 local function drawBackground()
   lg.setColor(0.045, 0.04, 0.05, 1)
   lg.rectangle("fill", 0, 0, A.W, A.H)
+  if app.benchMode == "nobg" then return end
   local function glow(cx, cy, rx, ry, col, a)
     lg.setColor(col[1], col[2], col[3], a)
     lg.draw(BG.grad, cx - rx, cy - ry, 0, rx * 2 / BG.N, ry * 2 / BG.N)
@@ -91,6 +112,7 @@ local function drawBackground()
   -- цвета свечения: в забеге — от типа этажа (плавный переход), в меню — тёплые
   local want = { { 0.2, 0.15, 0.11 }, { 0.32, 0.22, 0.13 } }
   if app.scene == "run" and app.state and app.state.level then want = G.floorType(app.state).bg end
+  if app.scene == "setup" and app.sel then want = SEL.bg() or want end
   BG.cur = BG.cur or { { unpack(want[1]) }, { unpack(want[2]) } }
   local k = math.min(1, love.timer.getDelta() * 2.5)
   BG.moving = false
@@ -137,6 +159,8 @@ end
 local function finishRun(s)
   s.score = G.score(s)
   local rep = M.recordRun(app.profile, s, PF.today(), liveDefs())
+  if not PF.readonly and not app.opts.bot then LB.submit(s) end
+  AN.run(s, false)
   app.liveAch = {}
   PF.save(app.profile)
   PF.clearRun()
@@ -152,6 +176,7 @@ local function recordAbandoned()
     app.liveAch = extra.liveAch or {}
     s.score = G.score(s)
     M.recordRun(app.profile, s, PF.today(), liveDefs())
+    AN.run(s, true)
     PF.save(app.profile)
   end
   PF.clearRun()
@@ -165,11 +190,20 @@ local function startRun()
   local hd = G.Heroes.list[heroId]
   local power = hd.powers[app.powerIdx[heroId] or 1]
   local seed = app.opts.seed or os.time()
-  local mode = app.opts.mode or app.mode or "tower"
-  app.state = G.new({ seed = seed, hero = heroId, power = power, asc = mode == "tower" and app.asc or 0,
-    mode = mode, upg = (not PF.readonly) and M.runUpg(app.profile) or nil, floor = app.opts.floor,
+  local tower = app.opts.tower or (app.opts.mode and G.Seasons.levelOfMode(app.opts.mode)) or app.tower or "tower"
+  local L = G.Seasons.level(tower)
+  local diff = app.opts.diff or (L.diffs and math.min(app.diff or 1, M.diffOpen(app.profile, tower))) or 1
+  -- ритуал: пепел списывается при старте (в режиме только для чтения — бесплатно для отладки)
+  local ritual = app.opts.ritual
+  if not ritual and app.ritual and not PF.readonly and M.payRitual(app.profile, app.ritual) then
+    ritual = app.ritual
+    app.ritual = nil -- ритуал выбирается заново перед каждым забегом
+    PF.save(app.profile)
+  end
+  app.state = G.new({ ritual = ritual, seed = seed, hero = heroId, power = power, tower = tower, diff = diff, upg = (not PF.readonly) and M.runUpg(app.profile) or nil, floor = app.opts.floor,
     locked = (not app.allOpen) and M.lockedItems(app.profile) or nil,
-    novice = (not PF.readonly) and (app.profile.runs or 0) < 3 })
+    novice = (not PF.readonly) and M.isNovice(app.profile, heroId) })
+  AN.startRun(app.state, (not PF.readonly) and M.isNovice(app.profile, heroId))
   V.coachProfile = app.profile
   V.coachSave = function() if not PF.readonly then PF.save(app.profile) end end
   app.liveAch = {}
@@ -196,8 +230,10 @@ end
 
 local function act(a)
   local s = app.state
+  if a.type == "choose" then AN.choose(s, a.idx) end
   local ok, ev = pcall(G.act, s, a)
   if not ok then print("act error: " .. tostring(ev)); return end
+  AN.events(s, ev)
   V.push(ev)
   V.selected = nil
   app.dirty = true
@@ -224,6 +260,15 @@ function love.load(args)
   app.opts = parseArgs(args or {})
   app.perf = app.opts.perf
   lg.setDefaultFilter("linear", "linear")
+  -- десктоп: окно 540×960 не влезает в низкий экран ноутбука — уменьшаем с теми же пропорциями
+  if not PL.web and not PL.mobile then
+    local _, dh = love.window.getDesktopDimensions()
+    local w, h = love.window.getMode()
+    if dh and dh > 0 and h > dh - 80 then
+      local k = (dh - 80) / h
+      love.window.updateMode(math.floor(w * k), math.floor(h * k))
+    end
+  end
   if app.opts.sndbench then
     local t0 = love.timer.getTime()
     SND.init()
@@ -257,9 +302,9 @@ function love.load(args)
     return
   end
   D.S.load()
-  PF.readonly = app.opts.bot or app.opts.shots or app.opts.dragtest or app.opts.rewardshot or app.opts.pathshot
+  PF.readonly = app.opts.bench or app.opts.transtest or app.opts.invtest or app.opts.infotest or app.opts.icetest or app.opts.roomshot or app.opts.selshot or app.opts.bot or app.opts.shots or app.opts.dragtest or app.opts.rewardshot or app.opts.pathshot
   app.allOpen = app.opts.bot or app.opts.shots or app.opts.dragtest
-  if app.opts.rewardshot or app.opts.pathshot then app.profile = M.newProfile(); M.ensureDaily(app.profile, PF.today())
+  if app.opts.rewardshot or app.opts.pathshot then app.profile = M.migrate(M.newProfile()); M.ensureDaily(app.profile, PF.today())
   else app.profile = PF.load(); M.syncUnlocks(app.profile) end
   if app.opts.hero then for i, h in ipairs(app.heroes) do if h == app.opts.hero then app.heroIdx = i end end end
   if app.opts.pathshot then
@@ -271,10 +316,23 @@ function love.load(args)
   app.hasRun = (not PF.readonly) and PF.hasRun()
   app.profile.settings = app.profile.settings or { sfx = 0.8, music = 0.45, muted = false }
   SND.init(app.profile.settings)
+  V.snowOn = app.profile.settings.snow ~= false
   SND.startMusicThread()
   -- автоматические режимы (скриншоты, бот) играют без звука
   if PF.readonly or app.opts.menushot then SND.muted = true end
   MU.init(app)
+  SEL.init(app, MU); MU.SEL = SEL
+RM.init(app, { D = require("client.draw"), PF = PF, NET = NET }); MU.RM = RM
+NET.onRoom = function(name, room, tr) RM.openVisit(name, room, tr) end
+MU.NET = NET
+  LB.init()
+  if not PF.readonly then NET.init(app, PF) end
+  AN.init(not PF.readonly and not app.opts.bot and not app.opts.shots and not app.opts.lbshot and not app.opts.pathshot and not app.opts.perf)
+  LB.onResult = function(r)
+    local what = r.board == "endless" and "Бесконечная башня" or "Башня"
+    MU.toast(r.newBest and ("Новый рекорд: " .. r.bestRank .. "-е место") or ("Место в таблице: " .. r.bestRank), what, "px_trophy")
+    app.dirty = true
+  end
   relayout()
   FX.init()
   -- --dumpicons 1: иконки всех предметов в icons/<id>.png (для справочной страницы)
@@ -290,7 +348,7 @@ function love.load(args)
     love.event.quit()
     return
   end
-  if app.opts.bot or app.opts.shots or app.opts.scene == "run" or app.opts.dragtest then startRun() end
+  if app.opts.bot or app.opts.shots or app.opts.scene == "run" or app.opts.dragtest or app.opts.icetest or app.opts.infotest or app.opts.invtest then startRun() end
   if app.opts.scene == "menu" then app.scene = "menu" end
 end
 
@@ -300,10 +358,82 @@ function love.resize() relayout() end
 -- В браузере sleep — это пустой цикл, держащий процессор (на iPhone — нагрев и падение FPS);
 -- там темп задаёт сам браузер (requestAnimationFrame), спать не нужно.
 local WEB = love.system.getOS() == "Web"
+STRANS_T = 0.32
+local RANK = { menu = 0, run = 2 }
+function startSceneTrans(from, to)
+  local w, h = lg.getDimensions()
+  if not app.trCv or app.trCv:getWidth() ~= w or app.trCv:getHeight() ~= h then app.trCv = lg.newCanvas(w, h) end
+  local cur = app.scene
+  app.scene = from
+  lg.push("all")
+  lg.setCanvas(app.trCv)
+  lg.origin()
+  lg.clear(0, 0, 0, 1)
+  local ok = pcall(love.draw)
+  lg.pop()
+  app.scene = cur
+  if not ok then app.strans = nil; return end
+  local rf, rt = RANK[from] or 1, RANK[to] or 1
+  app.strans = { cv = app.trCv, t0 = love.timer.getTime(), slide = from ~= "run" and to ~= "run", dir = rt < rf and -1 or 1 }
+end
+-- ?bench в веб-сборке: по очереди режимы по 4 с, в каждом — к/с игры и время кадра; JS меряет rAF браузера
+BENCH = { i = 0, t0 = 0 }
+local function bjs(s) if PL.web then PL.js(s) else love.filesystem.append("bench.log", s .. "\n") end end
+local BENCH_PH = {
+  { id = "empty", label = "пустой кадр", mode = "nodraw", scene = "menu" },
+  { id = "menu", label = "меню", scene = "menu" },
+  { id = "run", label = "забег", run = "tower" },
+  { id = "nobg", label = "забег без фона", mode = "nobg" },
+  { id = "half", label = "забег, холст 1/2", mode = "half" },
+  { id = "nohud", label = "забег без HUD", mode = "nohud" },
+  { id = "noboard", label = "забег без поля", mode = "noboard" },
+  { id = "bare", label = "только фон", mode = "bare" },
+  { id = "snow", label = "забег со снегом", run = "ny_forest" },
+}
+function BENCH.frame()
+  local B = BENCH
+  if app.opts.skip then require("client.draw").skip = app.opts.skip end
+  if app.opts.only and not B.filtered then
+    B.filtered = true
+    for i = #BENCH_PH, 1, -1 do
+      local p = BENCH_PH[i]
+      if not app.opts.only[p.id] then
+        -- забег нужен как сцена для режимов без своего run: переносим run на следующий оставшийся
+        if p.run and BENCH_PH[i + 1] and not BENCH_PH[i + 1].run and not BENCH_PH[i + 1].scene then BENCH_PH[i + 1].run = p.run end
+        table.remove(BENCH_PH, i)
+      end
+    end
+  end
+  local now = love.timer.getTime()
+  local ph = BENCH_PH[B.i]
+  if ph and now - B.t0 > 0.8 and not B.meas then
+    B.meas = { t = now, f = 0, d = app.pdAll or 0, u = app.puAll or 0 }
+    bjs("bench:start:" .. ph.id)
+  end
+  if B.meas then B.meas.f = B.meas.f + 1 end
+  if ph and now - B.t0 < 4.8 then return end
+  if ph and B.meas then
+    local m, dtm = B.meas, now - B.meas.t
+    local n = math.max(1, m.f)
+    bjs(string.format("bench:end:%s:%s:%.1f:%.2f:%.2f:%d", ph.id, ph.label, m.f / dtm, 1000 * ((app.pdAll or 0) - m.d) / n, 1000 * ((app.puAll or 0) - m.u) / n, app.dc or 0))
+  end
+  B.i, B.t0, B.meas = B.i + 1, now, nil
+  local nx = BENCH_PH[B.i]
+  if not nx then app.benchMode = nil; app.opts.bench = false; bjs("bench:done:" .. lg.getPixelWidth() .. "x" .. lg.getPixelHeight() .. ":" .. lg.getDPIScale()); return end
+  app.benchMode = nx.mode
+  if nx.run then app.opts.tower = nx.run; app.opts.seed = 5; startRun()
+  elseif nx.scene then app.scene = nx.scene end
+end
+
 function love.run()
   love.load(love.arg.parseGameArguments(arg), arg)
   love.timer.step()
   return function()
+    local tf = love.timer.getTime()
+    if app.perf then
+      if app.lastFrame then app.pgap = (app.pgap or 0) + (tf - app.lastFrame) end
+      app.lastFrame = tf
+    end
     love.event.pump()
     for name, a, b, c, d, e, f in love.event.poll() do
       if name == "quit" then return a or 0 end
@@ -312,18 +442,59 @@ function love.run()
     local dt = math.min(love.timer.step(), 1 / 20)
     local t0 = love.timer.getTime()
     love.update(dt)
-    if app.perf then app.pu = (app.pu or 0) + (love.timer.getTime() - t0) end
+    if app.perf then local du = love.timer.getTime() - t0; app.pu = (app.pu or 0) + du; app.puAll = (app.puAll or 0) + du end
     -- кадр анимации спрайтов сменился (8 к/с) — перерисовать
     local af = math.floor(love.timer.getTime() * 8)
     if af ~= app.af then app.af = af; app.dirty = true end
-    local need = app.dirty or (BG and BG.moving) or (app.scene == "run" and (V.animating() or V.tutorial or V.info)) or MU.animating() or app.opts.bot or app.opts.shots or app.perf
+    local need = app.dirty or (BG and BG.moving) or (app.scene == "run" and (V.animating() or V.tutorial or V.info)) or MU.animating() or (app.scene == "setup" and SEL.animating()) or (app.scene == "run" and V.snow and V.SN.wants()) or (app.scene == "room" and RM.animating()) or app.opts.bot or app.opts.shots or app.perf
+    -- экран сменился: снимок старого — он уезжает (меню) или гаснет (вход в забег и выход из него)
+    if app.scene ~= app.prevScene then
+      if app.prevScene and lg.isActive() and not (app.opts.bot or app.opts.shots or app.opts.bench) then startSceneTrans(app.prevScene, app.scene) end
+      app.prevScene = app.scene
+    end
+    if app.strans then
+      if love.timer.getTime() - app.strans.t0 > STRANS_T then app.strans = nil end
+      need = true
+    end
     if need and lg.isActive() then
       lg.origin()
       lg.clear(0, 0, 0)
       local t1 = love.timer.getTime()
-      love.draw()
-      if app.perf then app.pd = (app.pd or 0) + (love.timer.getTime() - t1); app.pn = (app.pn or 0) + 1 end
+      local tr = app.strans
+      local e = tr and (1 - (1 - math.min(1, (love.timer.getTime() - tr.t0) / STRANS_T)) ^ 3)
+      if tr and tr.slide then lg.translate(math.floor(tr.dir * lg.getWidth() * (1 - e)), 0) end
+      if app.opts.bench then BENCH.frame() end
+      if app.opts.nodraw or app.benchMode == "nodraw" then lg.push(); lg.translate(app.ox, app.oy); lg.scale(app.scale); app.drawPerf(); lg.pop()
+      elseif app.benchMode == "half" then
+        -- вся сцена в холст вдвое меньше по каждой стороне, потом растянуть
+        local pw, ph, dpi = lg.getPixelWidth(), lg.getPixelHeight(), lg.getDPIScale()
+        if not app.halfCv or app.halfCv:getWidth() ~= math.floor(pw / 2) then app.halfCv = lg.newCanvas(math.floor(pw / 2), math.floor(ph / 2), { dpiscale = 1 }) end
+        lg.setCanvas(app.halfCv); lg.clear(0, 0, 0)
+        lg.push(); lg.scale(dpi / 2); love.draw(); lg.pop()
+        lg.setCanvas(); lg.setScissor()
+        lg.setColor(1, 1, 1, 1)
+        lg.draw(app.halfCv, 0, 0, 0, 2 / dpi, 2 / dpi)
+      else love.draw() end
+      if tr then
+        lg.origin()
+        lg.setScissor()
+        if tr.slide then
+          lg.setColor(1, 1, 1, 1)
+          lg.draw(tr.cv, math.floor(-tr.dir * lg.getWidth() * e), 0)
+        else
+          lg.setColor(1, 1, 1, 1 - e)
+          lg.draw(tr.cv, 0, 0)
+        end
+        lg.setColor(1, 1, 1, 1)
+      end
+      if app.perf then local dd = love.timer.getTime() - t1; app.pd = (app.pd or 0) + dd; app.pdAll = (app.pdAll or 0) + dd; app.pn = (app.pn or 0) + 1 end
+      local tp = love.timer.getTime()
+      if app.perf then
+        local st = lg.getStats()
+        app.dc, app.cs, app.ss = st.drawcalls, st.canvasswitches, st.shaderswitches
+      end
       lg.present()
+      if app.perf then app.pp = (app.pp or 0) + (love.timer.getTime() - tp) end
       app.dirty = false
       app.frames = app.frames + 1
       if app.perf then
@@ -332,7 +503,10 @@ function love.run()
           app.perfT = now
           local st = lg.getStats()
           local n = math.max(1, app.pn or 1)
-          print(string.format("PERF fps=%d dc=%d draw=%.1fms upd=%.1fms lua=%.1fMB", love.timer.getFPS(), st.drawcalls, 1000 * (app.pd or 0) / n, 1000 * (app.pu or 0) / n, collectgarbage("count") / 1024))
+          app.perfDraw, app.perfUpd = 1000 * (app.pd or 0) / n, 1000 * (app.pu or 0) / n
+          app.perfPres, app.perfGap = 1000 * (app.pp or 0) / n, 1000 * (app.pgap or 0) / n
+          app.pp, app.pgap = 0, 0
+          print(string.format("PERF fps=%d dc=%d draw=%.1fms upd=%.1fms lua=%.1fMB", love.timer.getFPS(), st.drawcalls, app.perfDraw, app.perfUpd, collectgarbage("count") / 1024))
           app.pd, app.pu, app.pn = 0, 0, 0
         end
       end
@@ -345,6 +519,16 @@ end
 
 function love.update(dt)
   MU.update(dt)
+  if app.scene == "setup" and SEL.update(dt) == "start" then PL.haptic("medium"); startRun() end
+  if app.scene == "room" then RM.update(dt) end
+  if LB.update(dt) then app.dirty = true end
+  if NET.update(dt) then app.dirty = true end
+  -- кнопка «Назад» Telegram (и системная на Android) видна вне главного меню; нажатие = Escape
+  if PL.web and app.scene ~= app.backScene then
+    app.backScene = app.scene
+    PL.js("back:" .. (app.scene == "menu" and 0 or 1))
+  end
+  AN.update(dt, app.scene == "run" and app.state or nil, true)
   SND.update(dt)
   if app.scene ~= "run" then SND.music("menu") end
   if app.drag then V.hero.rot = V.hero.rot * (1 - math.min(1, dt * 8)) end
@@ -375,6 +559,16 @@ function love.update(dt)
       end
       if not w:match("^invbar") then V.info = { inv = true } end
     elseif w == "item" then if app.state.items[1] then V.info = { item = app.state.items[1] } end
+    elseif w:match("^bossdead") then
+      -- для скриншота: поверженный босс во втором ряду (bossdead:info — с окном описания)
+      if not app.bossShot then
+        local bd = G.Enemies.bosses[1]
+        local b = { kind = "boss", id = bd.id, name = bd.name, v = 0, weak = 2 }
+        app.state.board[2] = { b, b, b }
+        app.bossShot = true
+        V.start(app.state)
+        if w:match(":info") then V.info = { card = b, r = 2, c = 2 } end
+      end
     elseif not V.info then
       local kind, id, zz = w:match("^([%w_]+):?([%w_]*)@?([%w_]*)$")
       for r = 1, (zz ~= "" and 0 or G.visibleRows(app.state)) do
@@ -394,6 +588,8 @@ function love.update(dt)
   end
   if app.opts.rewardshot then
     if app.scene ~= "run" then startRun() end
+    -- --god: бессмертный герой (снимок экрана победы)
+    if app.opts.god and app.state and not app.godDone then app.godDone = true; app.state.hero.hp = 999; app.state.hero.maxHp = 999 end
     if MU.rw then
       app.rs_t = (app.rs_t or 0) + dt
       for i, tt in ipairs({ 0.9, 2.2, 3.6, 6.0 }) do
@@ -405,7 +601,23 @@ function love.update(dt)
       if app.botTimer > 0.05 then app.botTimer = 0; botStep() end
     end
   end
+  -- --lbshot: скриншоты таблицы лидеров на примерных данных
+  if app.opts.lbshot then
+    app.lb_t = (app.lb_t or 0) + dt
+    if app.lb_t > 0.2 and not app.lb0 then app.lb0 = true; app.scene = "menu"; app.dirty = true end
+    if app.lb_t > 0.4 and not app.lb00 then app.lb00 = true; lg.captureScreenshot("lb_menu.png") end
+    if app.lb_t > 0.5 and not app.lb1 then app.lb1 = true; LB.demo(); app.mode = "endless"; MU.openLb("endless") end
+    if app.lb_t > 0.6 and not app.lb2 then app.lb2 = true; lg.captureScreenshot("lb_list.png") end
+    if app.lb_t > 0.8 and not app.lb3 then app.lb3 = true; app.lbSel = LB.boards.endless.rows[1]; app.lbItem = "fortress"; app.dirty = true end
+    if app.lb_t > 1.4 and not app.lb4 then app.lb4 = true; lg.captureScreenshot("lb_build.png") end
+    if app.lb_t > 1.5 and not app.lb5 then app.lb5 = true; app.lbItem = nil; MU.openLb("tower"); app.lbSel = LB.boards.tower.rows[2]; app.dirty = true end
+    if app.lb_t > 1.9 and not app.lb6 then app.lb6 = true; lg.captureScreenshot("lb_tower.png") end
+    if app.lb_t > 2.0 and not app.lb7 then app.lb7 = true; app.lbSel = nil; app.dirty = true end
+    if app.lb_t > 2.3 and not app.lb8 then app.lb8 = true; lg.captureScreenshot("lb_tower_list.png") end
+    if app.lb_t > 2.5 then love.event.quit() end
+  end
   if app.opts.pathshot then
+    if app.opts.ritual and not app.ritual then app.ritual = app.opts.ritual end
     app.ps_t = (app.ps_t or 0) + dt
     local seq = { { 0.3, "menu" }, { 0.8, "shot:menu_p.png" }, { 1.0, "path" }, { 1.8, "shot:path.png" }, { 2.4, "ach" }, { 3.0, "shot:ach.png" }, { 3.2, "upg" }, { 3.8, "shot:upg.png" }, { 4.0, "setup1" }, { 4.6, "shot:setup1.png" }, { 4.8, "setup2" }, { 5.4, "shot:setup2.png" }, { 5.6, "menu" }, { 6.0, "shot:menu_c.png" }, { 6.2, "credits" }, { 6.6, "shot:credits.png" }, { 6.9, "quit" } }
     for i, e in ipairs(seq) do
@@ -413,7 +625,7 @@ function love.update(dt)
         app["ps" .. i] = true
         if e[2] == "quit" then love.event.quit()
         elseif e[2]:sub(1, 5) == "shot:" then lg.captureScreenshot(e[2]:sub(6))
-        elseif e[2]:sub(1, 5) == "setup" then app.scene = "setup"; app.setupStep = tonumber(e[2]:sub(6)); app.dirty = true
+        elseif e[2]:sub(1, 5) == "setup" then SEL.open(); SEL.goStep(tonumber(e[2]:sub(6))); app.dirty = true
         else app.scene = e[2]; app.dirty = true end
       end
     end
@@ -430,6 +642,126 @@ function love.update(dt)
         else botStep() end
       end
     end
+  end
+  -- --transtest: переходы меню → выбор → забег
+  if app.opts.transtest then
+    app.tt = (app.tt or 0) + dt
+    local t = app.tt
+    local function once(k, at, f) if t > at and not app["tt" .. k] then app["tt" .. k] = true; f() end end
+    once(1, 0.8, function() app.profile.runs = 5; app.allOpen = true; SEL.open() end)
+    once(2, 0.92, function() lg.captureScreenshot("tr_menu_sel.png") end)
+    once(3, 1.6, function() SEL.goStep(#app.sel.steps) end)
+    once(4, 2.2, function() startRun() end)
+    once(5, 2.33, function() lg.captureScreenshot("tr_sel_run.png") end)
+    once(6, 3.2, function() lg.captureScreenshot("tr_run.png") end)
+    once(7, 3.5, function() love.event.quit() end)
+  end
+  -- --invtest: список предметов в окне с полями (как в браузере на телефоне)
+  if app.opts.invtest then
+    app.iv_t = (app.iv_t or 0) + dt
+    if app.iv_t > 0.8 and not app.iv1 then
+      app.iv1 = true
+      love.window.setMode(640, 900, { resizable = true, highdpi = true })
+      if love.resize then love.resize(lg.getWidth(), lg.getHeight()) end
+      local s = app.state
+      for _, id in ipairs({ "ny_scarf", "ny_trumpet", "ny_candy", "ny_drum", "bandage", "herbs", "whetstone", "thorn_ring", "candle", "conduit" }) do
+        if G.Items.list[id] then s.items[#s.items + 1] = { id = id, n = 1 } end
+      end
+      for _, id in ipairs({ "lucky_coin", "iron_ring", "soft_boots", "focus_lens", "flask_belt" }) do s.items[#s.items + 1] = { id = id, n = 1 } end
+      V.info = { inv = true }; V.invScroll = 330
+    end
+    if app.iv_t > 1.6 and not app.iv2 then app.iv2 = true; lg.captureScreenshot("inv_box.png") end
+    if app.iv_t > 1.9 then love.event.quit() end
+  end
+  -- --infotest: описание каждой карты каждого вида (ловит ошибки в infoSpec)
+  if app.opts.infotest and not app.itDone then
+    app.itDone = true
+    local cards, bad = {}, 0
+    for id in pairs(G.TRACES) do cards[#cards + 1] = { kind = "trace", id = id, v = 1 } end
+    for id, def in pairs(G.Enemies.list) do cards[#cards + 1] = { kind = "enemy", id = id, v = 3, zone = def.zone or "front", status = def.status } end
+    for _, b in ipairs(G.Enemies.bosses) do cards[#cards + 1] = { kind = "boss", id = b.id, name = b.name, v = 10 }; cards[#cards + 1] = { kind = "boss", id = b.id, name = b.name, v = 0 } end
+    for _, k in ipairs({ "gold", "potion", "shield", "mana", "heart", "gift", "toxin", "blade", "shrine", "merchant", "ritual_gift", "ritual_omen" }) do cards[#cards + 1] = { kind = k, v = 2 } end
+    for id in pairs(G.Items.list) do cards[#cards + 1] = { kind = "item", id = id, v = 0 } end
+    for _, c in ipairs(cards) do
+      local ok, err = pcall(V.infoSpec, { card = c, r = 1, c = 1 })
+      if not ok then bad = bad + 1; print("INFO FAIL", c.kind, c.id, err) end
+    end
+    for id in pairs(G.Items.list) do
+      local ok, err = pcall(V.infoSpec, { item = { id = id, n = 1 } })
+      if not ok then bad = bad + 1; print("ITEM FAIL", id, err) end
+    end
+    print("INFOTEST", #cards, "bad", bad)
+    love.event.quit()
+  end
+  -- --icetest: шаг на наледь (повтор зависания)
+  if app.opts.icetest then
+    app.it_t = (app.it_t or 0) + dt
+    local t = app.it_t
+    local function once(k, at, f) if t > at and not app["it" .. k] then app["it" .. k] = true; f() end end
+    once(1, 1.0, function()
+      local s = app.state
+      s.hero.col, s.hero.x = 1, 1
+      s.board[1] = { {kind="trace", id="ice", v=0}, {kind="enemy", id="ny_snowkid", v=2, zone="front"}, {kind="potion", v=4} }
+      s.board[2] = { {kind="enemy", id="ny_snowball", v=4, zone="passive"}, {kind="enemy", id="ny_snowkid", v=1, zone="front"}, {kind="gold", v=3} }
+      s.board[3] = { {kind="enemy", id="ny_frost_rat", v=1, zone="front"}, {kind="none"}, {kind="gift", v=0} }
+      V.start(s)
+    end)
+    once(2, tonumber(os.getenv("ICE_T") or 16), function() print("FPS", love.timer.getFPS()); lg.captureScreenshot("ice_1.png"); act({ type = "move", col = 1 }) end)
+    once(3, tonumber(os.getenv("ICE_T") or 16) + 0.25, function() lg.captureScreenshot("ice_2.png") end)
+    once(4, tonumber(os.getenv("ICE_T") or 16) + 3, function() print("BUSY", V.busy(), app.state.turn, "FPS", love.timer.getFPS()); lg.captureScreenshot("ice_3.png") end)
+    once(5, tonumber(os.getenv("ICE_T") or 16) + 3.3, function() love.event.quit() end)
+  end
+  -- --roomshot: Комната с примерной коллекцией, отделка, гости
+  if app.opts.roomshot then
+    app.rm_t = (app.rm_t or 0) + dt
+    local t = app.rm_t
+    local function once(k, at, f) if t > at and not app["rm" .. k] then app["rm" .. k] = true; f() end end
+    once(1, 0.2, function()
+      local R = require("core.data.room")
+      app.profile.coins = 900
+      for i, it in ipairs(R.items) do if i % 2 == 1 or it.src ~= "dungeon" then app.profile.decor[it.id] = 1 end end
+      app.profile.trophies = { tower = 3, ny_forest = 1, ny_workshop = 2 }
+      app.profile.room = R.demoRoom(7)
+      app.profile.room.size = 1
+      local ok = {}
+      for _, p in ipairs(app.profile.room.placed) do if (p.x or 0) < 6 and (p.y or 0) < 6 then ok[#ok + 1] = p; app.profile.decor[p.id] = (app.profile.decor[p.id] or 0) + 1 end end
+      app.profile.room.placed = ok
+      RM.open()
+    end)
+    once(2, 0.8, function() lg.captureScreenshot("room_1.png") end)
+    once(3, 1.0, function() RM.sel = app.profile.room.placed[2]; app.dirty = true end)
+    once(4, 1.4, function() lg.captureScreenshot("room_sel.png") end)
+    once(5, 1.6, function() RM.sel = nil; RM.tab = "finish"; app.dirty = true end)
+    once(6, 2.0, function() lg.captureScreenshot("room_finish.png") end)
+    once(7, 2.2, function() local R = require("core.data.room"); app.profile.room = R.demoRoom(3); app.profile.room.size = 3; app.profile.room.light = 3; RM.tab = "items"; app.dirty = true end)
+    once(8, 2.8, function() lg.captureScreenshot("room_big.png") end)
+    once(9, 3.0, function() local R = require("core.data.room"); RM.openVisit("Аня", R.demoRoom(11), { ny_caves = 3 }) end)
+    once(10, 3.5, function() lg.captureScreenshot("room_visit.png") end)
+    once(11, 3.7, function() love.event.quit() end)
+  end
+  -- --selshot: экраны выбора перед забегом (каждый шаг + перетаскивание героя)
+  if app.opts.selshot then
+    app.ss_t = (app.ss_t or 0) + dt
+    local t = app.ss_t
+    local function once(k, at, f) if t > at and not app["ss" .. k] then app["ss" .. k] = true; f() end end
+    once(1, 0.2, function() app.profile.runs = 5; app.allOpen = true; SEL.open() end)
+    for i = 1, 6 do
+      once("s" .. i, 0.2 + i * 0.8, function() lg.captureScreenshot("sel_" .. i .. ".png") end)
+      once("g" .. i, 0.6 + i * 0.8, function() if app.sel.steps[i + 1] then SEL.goStep(i + 1) end end)
+    end
+    -- перетаскивание героя на карту и выбор
+    once("d", 5.6, function() SEL.goStep(1) end)
+    once("d1", 6.1, function() SEL.press(270, 765); SEL.move(330, 600); SEL.move(352, 575) end)
+    once("ds", 6.3, function() lg.captureScreenshot("sel_drag.png") end)
+    once("dr", 6.4, function() SEL.release(352, 575) end)
+    once("tr", 6.7, function() lg.captureScreenshot("sel_trans.png") end)
+    once("r1", 7.4, function() SEL.goStep("ritual"); end)
+    once("r2", 7.8, function() SEL.press(400, 565); SEL.move(300, 565); SEL.move(200, 565) end)
+    once("r3", 7.9, function() lg.captureScreenshot("sel_swipe.png"); SEL.release(200, 565) end)
+    once("r4", 8.0, function() lg.captureScreenshot("sel_swipe2.png") end)
+    once("r45", 8.15, function() lg.captureScreenshot("sel_swipe25.png") end)
+    once("r5", 8.6, function() lg.captureScreenshot("sel_swipe3.png") end)
+    once("q", 8.8, function() love.event.quit() end)
   end
   if app.opts.menushot then
     app.ms_t = (app.ms_t or 0) + dt
@@ -548,20 +880,24 @@ local function drawOverOverlay()
   lg.printf(s.won and "Победа" or "Вы пали", 50, 340, A.W - 100, "center")
   lg.setFont(A.fonts.ui16b)
   lg.setColor(A.colors.text)
-  lg.printf("Уровень " .. s.level.idx .. " из " .. G.LEVELS .. "\nУбито врагов: " .. s.stats.kills .. "\nПредметов: " .. #s.items .. "\nСчёт: " .. G.score(s), 50, 400, A.W - 100, "center")
+  lg.printf("Уровень " .. s.level.idx .. " из " .. (G.floors(s) or "∞") .. "\nУбито врагов: " .. s.stats.kills .. "\nПредметов: " .. #s.items .. "\nСчёт: " .. G.score(s), 50, 400, A.W - 100, "center")
   local bx, by, bw, bh = A.W / 2 - 120, 530, 240, 60
   MU.cta(bx, by, bw, bh, "Ещё раз", nil, A.fonts.px14)
   app.againRect = { bx, by, bw, bh }
 end
 
-local function drawPerf()
+local drawPerf
+function drawPerf_impl()
   local st = lg.getStats()
   lg.setFont(A.fonts.ui14)
   lg.setColor(0, 0, 0, 0.7)
-  lg.rectangle("fill", 6, 64, 240, 86, 6, 6)
+  lg.rectangle("fill", 6, 64, 330, 170, 6, 6)
   lg.setColor(0.6, 1, 0.6)
-  lg.print(string.format("FPS %d   draw calls %d\ntexture mem %.1f MB\nLua mem %.1f MB\nкадров отрисовано %d", love.timer.getFPS(), st.drawcalls, st.texturememory / 1048576, collectgarbage("count") / 1024, app.frames), 14, 70)
+  local snow = V.snow and (V.SN.low and "облегчённый" or "полный") or "нет"
+  lg.print(string.format("FPS %d   draw calls %d\nкадр: отрисовка %.1f мс, логика %.1f мс\npresent %.1f мс, между кадрами %.1f мс\nхолст %d×%d (dpi %.2f)\ntexture mem %.1f MB, Lua %.1f MB\nкадров %d, снег: %s", love.timer.getFPS(), st.drawcalls, app.perfDraw or 0, app.perfUpd or 0, app.perfPres or 0, app.perfGap or 0, lg.getPixelWidth(), lg.getPixelHeight(), lg.getDPIScale(), st.texturememory / 1048576, collectgarbage("count") / 1024, app.frames, snow), 14, 70)
 end
+drawPerf = drawPerf_impl
+app.drawPerf = drawPerf_impl
 
 function love.draw()
   lg.push()
@@ -578,19 +914,26 @@ function love.draw()
   elseif app.scene == "upg" then
     MU.drawUpg()
   elseif app.scene == "setup" then
-    MU.drawSetup()
+    SEL.draw()
   elseif app.scene == "ach" then
     MU.drawAch()
   elseif app.scene == "credits" then
     MU.drawCredits()
+  elseif app.scene == "lb" then
+    MU.drawLb()
+  elseif app.scene == "room" then
+    RM.draw()
   else
+    if V.snow then V.SN.drawBack() end
     lg.push()
     lg.translate(sx, sy)
-    V.drawBoard()
+    local bm = app.benchMode
+    if bm ~= "noboard" and bm ~= "bare" then V.drawBoard() end
     FX.drawParticles()
     FX.drawFloaters()
     lg.pop()
-    V.drawHud()
+    if V.snow then V.SN.drawFront() end
+    if bm ~= "nohud" and bm ~= "bare" then V.drawHud() end
     V.drawTutorial()
     V.drawCoach()
     V.drawTooltips(app.mx, app.my)
@@ -640,6 +983,8 @@ function love.mousemoved(x, y, dx, dy, istouch)
   end
   app.mx, app.my = vx, vy
   if app.scene == "menu" then MU.moveMenu(vx, vy) end
+  if app.scene == "setup" then SEL.move(vx, vy) end
+  if app.scene == "room" then RM.moved(vx, vy); return end
   if app.scene == "run" and app.drag then
     local d = app.drag
     V.hero.x, V.hero.y = vx - d.ox, vy - d.oy
@@ -655,7 +1000,7 @@ function love.mousepressed(x, y, button, istouch)
   local vx, vy = toVirtual(x, y)
   app.mx, app.my = vx, vy
   app.dirty = true
-  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "setup" or app.scene == "credits" then SND.play("click", 0.7) end
+  if app.scene == "menu" or app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "setup" or app.scene == "credits" or app.scene == "lb" then SND.play("click", 0.7) end
   if app.scene == "menu" then
     if MU.inRect(vx, vy, app.soundRect) then
       app.profile.settings.muted = SND.toggle()
@@ -667,14 +1012,16 @@ function love.mousepressed(x, y, button, istouch)
     return
   end
   if app.scene == "setup" then
-    if MU.pressSetup(vx, vy) == "start" then PL.haptic("medium"); startRun() end
+    if SEL.press(vx, vy) == "start" then PL.haptic("medium"); startRun() end
     return
   end
+  if app.scene == "room" then RM.pressed(vx, vy); return end
   if app.scene == "upg" then
     if MU.pressUpg(vx, vy) then PF.save(app.profile); SND.play("levelup", 0.7); PL.haptic("success") end
     return
   end
   if app.scene == "path" or app.scene == "ach" or app.scene == "credits" then MU.pressBack(vx, vy); return end
+  if app.scene == "lb" then MU.pressLb(vx, vy); return end
   local s = app.state
   if s.over then
     if V.busy() then V.speed = 3; return end
@@ -696,7 +1043,9 @@ function love.mousepressed(x, y, button, istouch)
   if V.busy() then V.speed = 3; return end
   if s.pending then
     local idx = V.optionAt(vx, vy)
-    if idx and (idx == 0 or G.canAfford(s, s.pending.options[idx])) then act({ type = "choose", idx = idx }) end
+    if idx == -1 then
+      if G.canReroll(s) then act({ type = "reroll" }) end
+    elseif idx and (idx == 0 or G.canAfford(s, s.pending.options[idx])) then act({ type = "choose", idx = idx }) end
     return
   end
   if V.hitPower(vx, vy) then
@@ -732,6 +1081,7 @@ local function endDrag(vx, vy)
       V.tutorial = false
       app.profile.tut = true
       PF.save(app.profile)
+      AN.step("tutorial")
     end
   else
     -- мимо: пружиной назад; просто нажал на героя — рассказ о нём
@@ -756,6 +1106,8 @@ function love.mousereleased(x, y, button, istouch)
     app.dirty = true
     return
   end
+  if app.scene == "setup" then SEL.release(vx, vy); app.dirty = true; return end
+  if app.scene == "room" then RM.released(vx, vy); return end
   endDrag(vx, vy)
 end
 
@@ -772,8 +1124,11 @@ function love.keypressed(k)
       if app.state.over then MU.rw = nil end
       app.scene = "menu"
     elseif app.scene == "setup" then
-      if (app.setupStep or 1) > 1 then app.setupStep = app.setupStep - 1 else app.scene = "menu" end
-    elseif app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "credits" then app.scene = "menu"
+      SEL.back()
+    elseif app.scene == "room" then
+      RM.escape()
+    elseif app.scene == "lb" and app.lbSel then app.lbSel = nil
+    elseif app.scene == "path" or app.scene == "ach" or app.scene == "upg" or app.scene == "credits" or app.scene == "lb" then app.scene = "menu"
     elseif love.system.getOS() ~= "Web" then love.event.quit() end
     app.dirty = true
   end

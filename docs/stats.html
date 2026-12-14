@@ -1,0 +1,114 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Глубины — аналитика</title><style>
+:root{--bg:#0d0b10;--surf:#141118;--line:#2a2430;--text:#e4ddd2;--dim:#9a948a;--a:#c8933a;--b:#5b8fd6}
+body{background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:16px;max-width:1100px;margin:auto}
+h1{font-size:24px;color:#f0c870;margin:6px 0}h2{font-size:17px;color:#f0c870;margin:28px 0 8px}p.note{color:var(--dim);margin:4px 0 10px;font-size:13px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.ctl input,.ctl select,.ctl button{background:var(--surf);border:1px solid var(--line);color:var(--text);padding:6px 10px;border-radius:8px;font-size:14px}
+.ctl button{cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.tile{background:var(--surf);border-radius:10px;padding:10px 12px}.tile b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.tile span{color:var(--dim);font-size:12px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--dim);font-weight:500;cursor:pointer;user-select:none}th:first-child,td:first-child{text-align:left}
+.wrap{overflow-x:auto}.chart{background:var(--surf);border-radius:10px;padding:10px 12px 4px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--dim);margin:0 0 4px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+svg text{fill:var(--dim);font-size:11px}#tip{position:fixed;pointer-events:none;background:#1f1a25;border:1px solid #3a3242;border-radius:6px;padding:5px 8px;font-size:12px;display:none;z-index:5}
+.bar{fill:var(--a)}.bar2{fill:var(--b)}.hit{fill:transparent}.hit:hover{fill:#ffffff10}
+.err{color:#e57373}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.two{grid-template-columns:1fr}}
+</style></head><body>
+<h1>Глубины — аналитика игроков</h1>
+<div class="ctl"><input id="key" type="password" placeholder="Ключ (STATS_KEY из .env)" size="34"><select id="days"><option>7</option><option selected>30</option><option>90</option></select><button id="go">Показать</button><span id="st" class="note"></span></div>
+<div id="out"></div><div id="tip"></div>
+<script src="names.js"></script>
+<script>
+const API = "https://vkrasnoperov.me/onlyup-api";
+const $ = (s) => document.querySelector(s), out = $("#out"), tip = $("#tip");
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "—");
+const n0 = (x) => (x == null ? "—" : Math.round(x).toLocaleString("ru"));
+const NM = window.NAMES || { items: {}, heroes: {} }, HERO = NM.heroes;
+const STEP = [["open", "Открыли игру"], ["run_start", "Начали забег"], ["tutorial", "Прошли обучение"], ["floor3", "Дошли до 3-го этажа"], ["floor6", "Дошли до 6-го этажа"], ["win", "Прошли башню"]];
+$("#key").value = localStorage.getItem("statsKey") || "";
+$("#go").onclick = load; if ($("#key").value) load();
+
+document.addEventListener("mousemove", (e) => { const t = e.target.closest("[data-tip]"); if (!t) { tip.style.display = "none"; return; }
+  tip.innerHTML = t.dataset.tip; tip.style.display = "block"; const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(innerWidth - r.width - 8, e.clientX + 12) + "px"; tip.style.top = Math.max(8, e.clientY - r.height - 10) + "px"; });
+
+// столбчатая диаграмма по категориям/дням: series = [{name, cls, values}], общая ось Y
+function bars(labels, series, opt = {}) {
+  const W = 1000, H = opt.h || 180, padL = 40, padB = 22, padT = 10, n = labels.length, g = series.length;
+  const max = Math.max(4, Math.ceil(Math.max(...series.flatMap((s) => s.values)) / 4) * 4), sy = (v) => padT + (H - padB - padT) * (1 - v / max);
+  const step = (W - padL) / Math.max(1, n), bw = Math.max(2, Math.min(28, (step - 4) / g - 2));
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" preserveAspectRatio="none" style="height:' + H + 'px">';
+  for (const f of [0, 0.5, 1]) { const y = sy(max * f) + 0.5; svg += '<line x1="' + padL + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#2a2430"/><text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + n0(max * f) + "</text>"; }
+  const every = Math.ceil(n / 15);
+  labels.forEach((lb, i) => {
+    const x0 = padL + i * step + (step - g * (bw + 2)) / 2;
+    series.forEach((s, k) => { const v = s.values[i] || 0, h = H - padB - sy(v);
+      if (h > 0) svg += '<rect class="' + s.cls + '" x="' + (x0 + k * (bw + 2)) + '" y="' + sy(v) + '" width="' + bw + '" height="' + h + '" rx="2"/>'; });
+    const t = "<b>" + esc(lb) + "</b><br>" + series.map((s) => esc(s.name) + ": " + n0(s.values[i])).join("<br>") + (opt.extra ? opt.extra(i) : "");
+    svg += '<rect class="hit" x="' + (padL + i * step) + '" y="0" width="' + step + '" height="' + (H - padB) + '" data-tip="' + esc(t).replace(/"/g, "&quot;") + '"/>';
+    if (i % every === 0) svg += '<text x="' + (padL + i * step + step / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(opt.short ? opt.short(lb) : lb) + "</text>";
+  });
+  const leg = series.length > 1 ? '<div class="legend">' + series.map((s) => '<span><i style="background:var(--' + (s.cls === "bar" ? "a" : "b") + ')"></i>' + esc(s.name) + "</span>").join("") + "</div>" : "";
+  return '<div class="chart">' + leg + svg + "</svg></div>";
+}
+function table(cols, rows, id) {
+  return '<div class="wrap"><table data-sort="' + id + '"><tr>' + cols.map((c, i) => '<th data-i="' + i + '">' + c + "</th>").join("") + "</tr>" +
+    rows.map((r) => "<tr>" + r.map((v) => "<td" + (typeof v === "object" && v ? ' data-v="' + v.v + '">' + v.t : ' data-v="' + esc(v) + '">' + esc(v)) + "</td>").join("") + "</tr>").join("") + "</table></div>";
+}
+document.addEventListener("click", (e) => { const th = e.target.closest("th[data-i]"); if (!th) return;
+  const tb = th.closest("table"), i = +th.dataset.i, rows = [...tb.rows].slice(1), dir = tb.dataset.dir === i + "a" ? -1 : 1;
+  tb.dataset.dir = i + (dir === 1 ? "a" : "d");
+  rows.sort((a, b) => { const x = a.cells[i].dataset.v, y = b.cells[i].dataset.v, nx = parseFloat(x), ny = parseFloat(y);
+    return (isNaN(nx) || isNaN(ny) ? String(x).localeCompare(y) : nx - ny) * dir; }).forEach((r) => tb.appendChild(r)); });
+const num = (v, t) => ({ v: v == null ? -1 : v, t: t == null ? n0(v) : t });
+const days = (from, n) => { const a = []; for (let i = n - 1; i >= 0; i--) a.push(new Date(from - i * 864e5).toISOString().slice(0, 10)); return a; };
+
+async function load() {
+  const key = $("#key").value.trim(); localStorage.setItem("statsKey", key);
+  $("#st").textContent = "Загрузка…";
+  let d;
+  try { const r = await fetch(API + "/stats?days=" + $("#days").value, { headers: { "X-Stats-Key": key } }); d = await r.json(); if (d.error) throw new Error(d.error === "auth" ? "неверный ключ" : d.error); }
+  catch (e) { $("#st").innerHTML = '<span class="err">Ошибка: ' + esc(e.message) + "</span>"; return; }
+  $("#st").textContent = "Обновлено " + new Date(d.at).toLocaleString("ru");
+  const N = d.days, D = days(d.at, N), by = (arr, k = "day") => Object.fromEntries(arr.map((x) => [x[k], x]));
+  const dau = by(d.dau), np = by(d.newp), pt = by(d.playtime);
+  let h = "";
+  // плитки
+  const runs = d.floors.reduce((a, f) => a + f.n, 0), wins = d.floors.reduce((a, f) => a + f.won, 0);
+  const rs = d.ret.filter((r) => r.day <= D[D.length - 2]), sum = (k, rows) => rows.reduce((a, r) => a + r[k], 0);
+  const r1rows = d.ret.filter((r) => new Date(r.day) <= new Date(d.at - 864e5 * 1)), r7rows = d.ret.filter((r) => new Date(r.day) <= new Date(d.at - 864e5 * 7));
+  h += '<div class="tiles">' + [
+    [n0(d.totals.players), "игроков всего"], [n0(d.newIn), "новых за " + N + " дн."], [n0(d.totals.today), "играли сегодня"],
+    [n0(runs), "забегов за период"], [pct(sum("d1", r1rows), sum("n", r1rows)), "возвращаемость D1"], [pct(sum("d7", r7rows), sum("n", r7rows)), "возвращаемость D7"],
+    [d.sess.avg_s ? Math.round(d.sess.avg_s / 60) + " мин" : "—", "средняя сессия"], [d.sess.avg_runs ? d.sess.avg_runs.toFixed(1) : "—", "забегов за сессию"],
+    [pct(wins, runs), "забегов с победой"], [pct(d.totals.tg, d.totals.players), "игроков из Telegram"],
+  ].map((t) => '<div class="tile"><b>' + t[0] + "</b><span>" + t[1] + "</span></div>").join("") + "</div>";
+  h += '<p class="note">D1 — доля новых игроков, вернувшихся на следующий день; D7 — ровно через неделю. Считаются только те, у кого этот день уже наступил. Сессия — от входа до последнего события (пинг раз в 2 минуты).</p>';
+  // по дням
+  h += "<h2>Игроки по дням</h2>" + bars(D, [{ name: "Играли", cls: "bar", values: D.map((x) => (dau[x] || {}).n || 0) }, { name: "Новые", cls: "bar2", values: D.map((x) => (np[x] || {}).n || 0) }], { short: (s) => s.slice(5) });
+  h += "<h2>Время в забегах по дням, минут</h2>" + bars(D, [{ name: "Минут в забегах", cls: "bar", values: D.map((x) => ((pt[x] || {}).play || 0) / 60) }], { short: (s) => s.slice(5), h: 140, extra: (i) => "<br>Забегов: " + n0((pt[D[i]] || {}).runs || 0) });
+  // возвращаемость
+  h += "<h2>Возвращаемость по когортам</h2><p class=\"note\">Когорта — игроки, впервые зашедшие в этот день. «Вернулись» — играли хотя бы в один другой день.</p>" +
+    table(["Первый день", "Новых", "D1", "D7", "D30", "Вернулись"], d.ret.slice().reverse().map((r) => { const age = Math.floor((d.at - new Date(r.day + "T00:00:00Z")) / 864e5), cell = (k, need) => (age < need ? num(-1, "—") : num(r.n ? r[k] / r.n : 0, pct(r[k], r.n)));
+    return [r.day, num(r.n), cell("d1", 1), cell("d7", 7), cell("d30", 30), num(r.n ? r.back / r.n : 0, pct(r.back, r.n))]; }), "ret");
+  // воронка
+  const fn = Object.fromEntries(d.funnel.map((f) => [f.step, f.n])); fn.open = d.newIn;
+  h += "<h2>Воронка новичка (новые за период)</h2>" + bars(STEP.map((s) => s[1]), [{ name: "Игроков", cls: "bar", values: STEP.map((s) => fn[s[0]] || 0) }], { h: 160, extra: (i) => "<br>от открывших: " + pct(fn[STEP[i][0]] || 0, fn.open) });
+  // этажи
+  const tw = d.floors.filter((f) => f.mode === "tower"), fl = tw.map((f) => "Этаж " + f.floor);
+  h += '<h2>Где заканчиваются забеги в башне</h2><p class="note">Погиб — смерть на этом этаже; бросил — забег не доигран (засчитан при старте следующего).</p>' +
+    bars(fl, [{ name: "Погиб", cls: "bar", values: tw.map((f) => f.n - f.won - f.abandoned) }, { name: "Бросил", cls: "bar2", values: tw.map((f) => f.abandoned) }], { extra: (i) => "<br>Победы: " + n0(tw[i].won) });
+  const en = d.floors.filter((f) => f.mode === "endless");
+  if (en.length) h += "<h2>Бесконечная башня: где заканчиваются забеги</h2>" + bars(en.map((f) => "Этаж " + f.floor), [{ name: "Забегов", cls: "bar", values: en.map((f) => f.n) }], { h: 140 });
+  h += '<div class="two"><div><h2>Кто убивает</h2>' + table(["Причина", "Смертей"], d.causes.map((c) => [c.cause, num(c.n)]), "c") + "</div>" +
+    "<div><h2>Сложность и режимы</h2>" + table(["Режим", "Восхождение", "Забегов", "Победы"], d.modes.map((m) => [m.mode === "endless" ? "бесконечная" : "башня", num(m.asc_), num(m.n), num(m.n ? m.won / m.n : 0, pct(m.won, m.n))]), "m") + "</div></div>";
+  h += "<h2>Герои (башня)</h2>" + table(["Герой", "Забегов", "Победы", "Средний этаж", "Брошено", "Минут на забег"], d.heroes.map((x) => [HERO[x.hero] || x.hero, num(x.n), num(x.n ? x.won / x.n : 0, pct(x.won, x.n)), num(x.floor, x.floor ? x.floor.toFixed(1) : "—"), num(x.n ? x.abandoned / x.n : 0, pct(x.abandoned, x.n)), num(x.play, x.play ? (x.play / 60).toFixed(1) : "—")]), "h");
+  h += '<h2>Предметы</h2><p class="note">За всё время. «Предлагали» — сколько раз был в выборе сундука/босса, «взяли» — сколько раз выбран оттуда. «С ним забегов» — был у игрока в конце забега. Нажмите на заголовок, чтобы отсортировать.</p>' +
+    table(["Предмет", "Предлагали", "Взяли", "Берут", "С ним забегов", "Победы с ним"], d.items.map((x) => [NM.items[x.item] || x.item, num(x.offered), num(x.taken), num(x.offered ? x.taken / x.offered : -1, pct(x.taken, x.offered)), num(x.runs_with), num(x.runs_with ? x.wins_with / x.runs_with : -1, pct(x.wins_with, x.runs_with))]), "i");
+  h += "<h2>Откуда играют</h2>" + table(["Платформа", "Игроков"], d.platforms.map((p) => [p.platform || "?", num(p.n)]), "p");
+  out.innerHTML = h;
+}
+</script></body></html>

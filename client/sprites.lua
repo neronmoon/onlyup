@@ -12,7 +12,12 @@ S.enemy = {
   spider = "slug", cultist = "necromancer", spearman = "masked_orc", totem = "orc_shaman",
   golem = "orc_warrior", imp = "chort", witch = "muddy", wraith = "ice_zombie",
   zombie = "zombie", shroom = "pumpkin_dude", faceless = "wogol",
-  thief = "dwarf_f", lizard = "lizard_m", slugling = "tiny_slug", fiend = "imp", dark_elf = "elf_m", fallen = "angel",
+  thief = "dwarf_m", lizard = "lizard_m", slugling = "tiny_slug", fiend = "imp", dark_elf = "elf_m", fallen = "angel",
+  -- Новогодний сезон: althaj «Winter RPG enemies», Admurin «Monster Pack 85», Colorsqueaks «Pixel Snowman»; *_s — 0x72, перекрашенные в зимнюю палитру (web/… atlas.py)
+  ny_snowkid = "ny_snowkid", ny_elf = "ny_elf", ny_mimic = "ny_present", ny_popsicle = "ny_popsicle",
+  ny_ginger = "ny_ginger", ny_slime = "ny_slime", ny_krampling = "ny_krampling", ny_snowball = "ny_snowball",
+  ny_ice_zombie = "ny_ice_zombie_s", ny_frost_rat = "ny_frost_rat_s", ny_ice_skel = "ny_ice_skel_s", ny_frost_imp = "ny_frost_imp_s",
+  ny_shaman = "ny_shaman_s", ny_soldier = "ny_soldier_s", ny_bear = "ny_bear_s", ny_golem = "ny_golem_s",
 }
 -- следы врагов (G.TRACES); sk_* — иконки пака pbarry «Skill Icons» (assets/icons)
 S.trace = { bones = "skull", spores = "sk_0_2", fog = "sk_1_5", trap = "floor_spikes", fire = "sk_2_1", seal = "sk_5_0", rubble = "weapon_spear" }
@@ -24,13 +29,20 @@ S.boss = {
   rat_king = { "big_zombie" }, colossus = { "ogre" }, brood = { "ogre", { 0.6, 1, 0.55 } },
   devourer = { "big_demon" }, forgelord = { "big_zombie", { 1, 0.62, 0.4 } },
   abyss_lord = { "big_demon", { 0.72, 0.5, 1 } },
+  ny_yeti = { "ny_yeti_s" }, ny_leshy = { "ny_leshy_s" }, ny_frost_troll = { "ny_frost_troll_s" }, ny_ice_giant = { "ny_ice_giant_s" },
+  ny_nutcracker = { "ny_nutcracker_s" }, ny_ginger_giant = { "ny_ginger_giant_s" }, ny_blizzard_king = { "ny_blizzard_king_s" },
+  ny_ice_lord = { "ny_ice_lord_s" }, ny_krampus = { "ny_krampus_s" },
 }
 S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_m", rogue = "elf_f", paladin = "knight_f", pyromancer = "wizzard_f" }
 S.kind = {
   potion = "flask_big_red", mana = "flask_big_blue", toxin = "flask_big_green", gold = "coin",
   heart = "ui_heart_full", blade = "weapon_knight_sword", shield = "px_shield", chest = "chest_full_open",
-  trophy_chest = "chest_full_open", curse_chest = "chest_mimic_open", merchant = "dwarf_m", shrine = "portal",
+  trophy_chest = "chest_full_open", curse_chest = "chest_mimic_open", merchant = "dwarf_f", shrine = "portal",
 }
+S.trace.frost = "ak_snowflake"; S.trace.ice = "sk_1_2"
+S.kind.gift = "ak_gift"
+-- святилище по сезону
+S.shrineBy = { newyear = "ak_tree" }
 S.item = {
   apple = "px_apple", rivets = "px_shield", soft_boots = "px_boots", candle = "px_candle",
   whetstone = "weapon_knife", antidote_root = "flask_green", lucky_coin = "coin", thick_skin = "ui_heart_full",
@@ -199,6 +211,38 @@ function S.load()
       bboxOf(pd, i * PH, 0, PH, PH, acc)
     end
     defs.portal = { img = pimg, quads = quads, fw = PH, fh = PH, bx = acc[1], by = acc[2], bw = acc[3] - acc[1] + 1, bh = acc[4] - acc[2] + 1 }
+  end
+
+  -- сезонные атласы (assets/seasons/<id>/atlas.png + atlas.txt, тот же формат, что у 0x72)
+  for _, sid in ipairs({ "newyear" }) do
+    local png, txt = "assets/seasons/" .. sid .. "/atlas.png", "assets/seasons/" .. sid .. "/atlas.txt"
+    if love.filesystem.getInfo(png) then
+      local ad = love.image.newImageData(png)
+      local aimg = lg.newImage(ad)
+      aimg:setFilter("nearest", "nearest")
+      local AW, AH = ad:getDimensions()
+      local grp = {}
+      for line in love.filesystem.lines(txt) do
+        local n, x, y, w, h = line:match("^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
+        if n then
+          local r = { tonumber(x), tonumber(y), tonumber(w), tonumber(h) }
+          local base, f = n:match("^(.-)_anim_f(%d+)$")
+          base, f = base or n, tonumber(f or 0)
+          grp[base] = grp[base] or {}
+          grp[base][f + 1] = r
+        end
+      end
+      for base, fr in pairs(grp) do
+        local acc, quads = { 999, 999, -1, -1 }, {}
+        for i, r in ipairs(fr) do
+          quads[i] = lg.newQuad(r[1], r[2], r[3], r[4], AW, AH)
+          -- рамки кадров разного размера не бывают: все кадры уже обрезаны по общему bbox
+          bboxOf(ad, r[1], r[2], r[3], r[4], acc)
+        end
+        defs[base] = { img = aimg, quads = quads, fw = fr[1][3], fh = fr[1][4],
+          bx = acc[1], by = acc[2], bw = acc[3] - acc[1] + 1, bh = acc[4] - acc[2] + 1 }
+      end
+    end
   end
 
   -- свои иконки: собираем в один атлас

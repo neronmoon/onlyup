@@ -1,6 +1,8 @@
 -- Мета-прогрессия: профиль, Слава (XP) и путь наград, достижения, ежедневные задания.
 -- Чистый Lua без love.*: используется клиентом, тестами и симулятором.
 local Items = require("core.data.items")
+local Seasons = require("core.data.seasons")
+local Room = require("core.data.room")
 
 local M = {}
 
@@ -11,18 +13,18 @@ M.TRACK = {
   [2] = { items = { "soft_boots", "shadow_hood" } },
   [3] = { hero = "poisoner", items = { "venom_tithe", "acid_blood" } },
   [4] = { items = { "resonance", "mana_battery", "echo" } },
-  [5] = { items = { "assassin_mark", "shadow_strike", "dusk_cloak" } },
+  [5] = { hero = "rogue", items = { "assassin_mark", "shadow_strike", "dusk_cloak" } },
   [6] = { items = { "mirror_shield", "living_armor", "spiked_armor" } },
-  [7] = { hero = "rogue", items = { "chain_lightning" } },
+  [7] = { hero = "necromancer", items = { "chain_lightning" } },
   [8] = { items = { "gilded_edge", "mercenary_scales", "midas_hand" } },
-  [9] = { items = { "soul_forge", "blade_dance", "black_candle" } },
-  [10] = { hero = "necromancer", items = { "bone_ward" } },
-  [11] = { items = { "viper_cloak", "venom_shell", "toxic_blade" } },
+  [9] = { hero = "paladin", items = { "soul_forge", "blade_dance", "black_candle" } },
+  [10] = { items = { "bone_ward" } },
+  [11] = { hero = "pyromancer", items = { "viper_cloak", "venom_shell", "toxic_blade" } },
   [12] = { items = { "storm_crown", "overcharge", "endless_circle" } },
-  [13] = { hero = "paladin", items = { "meteor" } },
+  [13] = { items = { "meteor" } },
   [14] = { items = { "fortress", "anvil", "aegis" } },
   [15] = { items = { "sin_price", "pact", "ritual_dagger" } },
-  [16] = { hero = "pyromancer", items = { "greed" } },
+  [16] = { items = { "greed" } },
   [17] = { items = { "snake_heart", "twin_rune" } },
   [18] = { items = { "second_wind", "reaper_scythe" } },
   [19] = { items = { "blood_seal", "dragon_heart" } },
@@ -118,17 +120,51 @@ end
 
 ---------------------------------------------------------------- пепел: постоянные улучшения
 M.UPGRADES = {
-  { id = "vit", name = "Стойкость", desc = "+1 к макс. здоровью", costs = { 3, 5, 8, 12, 17 } },
-  { id = "armor", name = "Латы", desc = "+1 к броне на старте", costs = { 4, 9, 15 } },
+  -- цифр немного (мета не должна вдвое облегчать игру), остальное — новые варианты выбора
+  { id = "vit", name = "Стойкость", desc = "+1 к макс. здоровью", costs = { 3, 7 } },
+  { id = "armor", name = "Латы", desc = "+1 к броне на старте", costs = { 5, 12 } },
   { id = "mana", name = "Запас маны", desc = "+1 к мане на старте", costs = { 3, 6, 10 } },
   { id = "gold", name = "Кошель", desc = "+5 золота на старте", costs = { 2, 4, 7 } },
-  { id = "potion", name = "Травник", desc = "Зелья здоровья: +1 к лечению", costs = { 6, 14 } },
+  { id = "potion", name = "Травник", desc = "Зелья здоровья: +1 к лечению", costs = { 8 } },
+  { id = "scout", name = "Паломник", desc = "+1 вариант благословения в святилище", costs = { 12 } },
   { id = "choice", name = "Щедрость", desc = "+1 вариант награды за босса", costs = { 18 } },
 }
+-- ритуал перед забегом: тратится каждый раз, не больше одного за забег
+-- ритуал — сделка: бонус за цену внутри забега; пепел покупает право выбрать сделку, а не силу
+M.RITUALS = {
+  { id = "loot", name = "Богатая добыча", plus = "Синие и выше предметы вдвое чаще", minus = "монстров на этажах больше", cost = 5 },
+  { id = "greed", name = "Жадность", plus = "Золото с карт вдвое больше", minus = "у Торговца и в сундуках всё дороже на 7", cost = 5 },
+  { id = "gift", name = "Проклятый дар", plus = "Выбрать предмет из трёх, один — не ниже синего", minus = "случайное проклятие со старта", cost = 5 },
+  { id = "omen", name = "Знамение", plus = "Выбрать набор: его предметы чаще в наградах", minus = "−2 к макс. здоровью", cost = 5 },
+  { id = "reroll", name = "Переброс", plus = "3 бесплатные замены вариантов", minus = "награда за босса — из двух, а не из трёх", cost = 5 },
+  { id = "glass", name = "Стеклянная пушка", plus = "Умение дешевле на 1, +2 маны на старте", minus = "−6 к макс. здоровью", cost = 5 },
+}
+for _, r in ipairs(M.RITUALS) do r.desc = r.plus .. ". Цена: " .. r.minus end
+M.RITUAL_BY_ID = {}
+for _, r in ipairs(M.RITUALS) do M.RITUAL_BY_ID[r.id] = r end
+function M.payRitual(p, id)
+  local r = M.RITUAL_BY_ID[id]
+  if not r or (p.ash or 0) < r.cost then return false end
+  p.ash = p.ash - r.cost
+  return true
+end
+
 M.UPG_BY_ID = {}
 for _, u in ipairs(M.UPGRADES) do M.UPG_BY_ID[u.id] = u end
 
-function M.upgLevel(p, id) return (p.upg and p.upg[id]) or 0 end
+-- уровень не выше числа ступеней (старые профили могли купить больше, чем есть теперь)
+function M.upgLevel(p, id)
+  local u = M.UPG_BY_ID[id]
+  local l = (p.upg and p.upg[id]) or 0
+  return u and math.min(l, #u.costs) or l
+end
+
+-- улучшения для забега с учётом нынешних ступеней
+function M.runUpg(p)
+  local out = {}
+  for _, u in ipairs(M.UPGRADES) do out[u.id] = M.upgLevel(p, u.id) end
+  return out
+end
 -- цена следующего уровня; nil — максимум
 function M.upgCost(p, id)
   local u = M.UPG_BY_ID[id]
@@ -156,7 +192,49 @@ function M.newProfile()
     daily = nil,          -- { day = "...", quests = {...} }
     ash = 0, upg = {},    -- пепел и купленные улучшения
     bestEndless = 0,      -- рекорд этажа в бесконечной башне
+    towers = {},          -- id уровня -> { best = этаж, wins = { [сложность] = n }, open = открытая сложность }
+    coins = 0,            -- монеты дома (Комната)
+    decor = {},           -- id вещи -> true (коллекция Комнаты)
+    room = nil,           -- раскладка и отделка Комнаты (core/data/room.newRoom)
+    trophies = {},        -- id уровня -> лучшая сложность победы над финальным боссом
+    t = 0,                -- время последнего изменения (синхронизация с сервером)
   }
+end
+
+-- старые профили: рекорды башни/бесконечной и Восхождение -> записи уровней и сложности
+function M.migrate(p)
+  p.towers = p.towers or {}
+  p.coins = p.coins or 0
+  p.decor = p.decor or {}
+  p.trophies = p.trophies or {}
+  p.room = p.room or Room.newRoom()
+  p.t = p.t or 0
+  if not p.towers.tower then
+    -- Восхождение k открыто победой на k-1: Героическая (4) — после победы на обычной,
+    -- Легендарная (8) — после победы на Героической (Восхождение 4+ взято)
+    local ma = p.maxAsc or 0
+    local open = (ma >= 5 and 3) or (ma >= 1 and 2) or 1
+    p.towers.tower = { best = p.bestLevel or 0, wins = { [1] = p.wins or 0 }, open = open }
+  end
+  if not p.towers.endless then p.towers.endless = { best = p.bestEndless or 0, wins = {}, open = 1 } end
+  return p
+end
+
+function M.towerRec(p, id)
+  p.towers = p.towers or {}
+  local r = p.towers[id]
+  if not r then r = { best = 0, wins = {}, open = 1 }; p.towers[id] = r end
+  r.wins = r.wins or {}
+  return r
+end
+function M.diffOpen(p, id) return (p.towers and p.towers[id] and p.towers[id].open) or 1 end
+
+-- монеты дома за забег: этажи, боссы, победа; выше сложность — больше
+M.DIFF_COIN = { 1, 1.5, 2 }
+function M.runCoins(s)
+  local st = s.stats
+  local c = 3 * s.level.idx + 5 * st.bosses + (s.won and 40 or 0)
+  return math.floor(c * (M.DIFF_COIN[s.diff or 1] or 1))
 end
 
 -- путь наград менялся: открыть всё, что положено по уже достигнутому уровню
@@ -176,6 +254,13 @@ function M.isUnlocked(p, id) return p.unlocked[id] == true end
 function M.heroUnlocked(p, heroId)
   if heroId == "wanderer" then return true end
   return p.unlocked[heroId] == true
+end
+
+-- бонус новичка (+здоровье) — на первые 3 забега каждым героем: новый герой не должен
+-- наказывать игрока, который его только что открыл
+M.NOVICE_RUNS = 3
+function M.isNovice(p, heroId)
+  return ((p.heroRuns and p.heroRuns[heroId]) or 0) < M.NOVICE_RUNS
 end
 
 -- уровень профиля, на котором открывается герой (для подсказки в меню)
@@ -269,11 +354,23 @@ function M.recordRun(p, s, day, alreadyAch)
   local rep = { xpStart = p.xp, levelStart = p.level, parts = {}, ach = {}, quests = {}, ups = {} }
   local won = s.won
   p.runs = p.runs + 1
+  p.heroRuns = p.heroRuns or {}
+  p.heroRuns[s.heroId] = (p.heroRuns[s.heroId] or 0) + 1
   p.totals.kills = p.totals.kills + s.stats.kills
   p.totals.bosses = p.totals.bosses + s.stats.bosses
-  if s.mode == "endless" then
-    if s.level.idx > (p.bestEndless or 0) then p.bestEndless = s.level.idx; rep.newFloor = true end
-  elseif s.level.idx > p.bestLevel then p.bestLevel = s.level.idx end
+  local tid = s.tower or Seasons.levelOfMode(s.mode)
+  local tr = M.towerRec(p, tid)
+  if s.level.idx > (tr.best or 0) then
+    tr.best = s.level.idx
+    if s.mode == "endless" then rep.newFloor = true end
+  end
+  -- старые поля — для экранов, которые их ещё показывают
+  if tid == "endless" then
+    if s.level.idx > (p.bestEndless or 0) then p.bestEndless = s.level.idx end
+  elseif tid == "tower" and s.level.idx > p.bestLevel then p.bestLevel = s.level.idx end
+  rep.coins = M.runCoins(s)
+  p.coins = (p.coins or 0) + rep.coins
+  p.t = os.time()
   rep.ash = s.ash or 0
   p.ash = (p.ash or 0) + rep.ash
   local total = 0
@@ -303,9 +400,42 @@ function M.recordRun(p, s, day, alreadyAch)
   if won then
     p.wins = p.wins + 1
     p.winsByHero[s.heroId] = (p.winsByHero[s.heroId] or 0) + 1
-    if (s.asc or 0) >= p.maxAsc and p.maxAsc < 8 then
-      p.maxAsc = (s.asc or 0) + 1
-      rep.ascUnlocked = p.maxAsc
+    local d = s.diff or 1
+    tr.wins[d] = (tr.wins[d] or 0) + 1
+    local L = Seasons.level(tid)
+    if L.diffs and d >= (tr.open or 1) and d < #Seasons.DIFFS then
+      tr.open = d + 1
+      rep.diffUnlocked = tr.open
+    end
+    if (s.asc or 0) >= p.maxAsc and p.maxAsc < 8 then p.maxAsc = (s.asc or 0) + 1 end
+    -- трофей уровня: лучшая сложность, на которой побеждён финальный босс
+    p.trophies = p.trophies or {}
+    if d > (p.trophies[tid] or 0) then p.trophies[tid] = d; rep.trophy = tid end
+  end
+  -- вещи для Комнаты: финальный босс уровня, в Бесконечной — каждые 5 этажей (до 3 за забег)
+  local drops = 0
+  if won then drops = 1 elseif tid == "endless" then drops = math.min(3, math.floor((s.level.idx - 1) / 5)) end
+  rep.decor = {}
+  if drops > 0 then
+    local x = ((s.seed or 1) * 7919 + p.runs * 104729) % 2147483647
+    local function rng(n) x = (x * 48271) % 2147483647; return x % n + 1 end
+    p.decor = p.decor or {}
+    for _ = 1, drops do
+      local it, dup = Room.roll(rng, tid, s.diff or 1, p.decor)
+      if it then
+        if dup then
+          local c = Room.DUP_COINS[it.rarity] or 15
+          p.coins = (p.coins or 0) + c
+          rep.decor[#rep.decor + 1] = { id = it.id, dup = true, coins = c }
+        else
+          p.decor[it.id] = (p.decor[it.id] or 0) + 1
+          -- откуда вещь: уровень, сложность, день; в Бесконечной — этаж
+          p.drops = p.drops or {}
+          p.drops[it.id] = p.drops[it.id] or {}
+          table.insert(p.drops[it.id], { l = tid, d = s.diff or 1, day = os.date("%Y-%m-%d"), f = (not won) and s.level.idx or nil })
+          rep.decor[#rep.decor + 1] = { id = it.id }
+        end
+      end
     end
   end
   local sc = s.score or 0

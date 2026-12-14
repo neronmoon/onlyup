@@ -1,0 +1,8 @@
+{
+  "name": "onlyup-leaderboard",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "vkrasnoperov.me/onlyup-api/*", "zone_name": "vkrasnoperov.me" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "onlyup-leaderboard", "database_id": "02ce5c6d-083d-4e64-9bdd-d4a2d0350a29" }]
+  // секрет BOT_TOKEN: npx wrangler secret put BOT_TOKEN (токен бота из .env)
+}

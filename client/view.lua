@@ -8,6 +8,8 @@ local D = require("client.draw")
 local V = {}
 local SND = require("client.sfx")
 local PL = require("client.platform")
+local SN = require("client.snow")
+V.SN = SN
 local lg = love.graphics
 
 V.BASEY, V.RS = 765, 200
@@ -18,13 +20,17 @@ V.colX = V.laneX
 function V.heroX() return V.laneX(G.heroLane(V.s)) end
 function V.rowY(r) return V.BASEY - r * V.RS end
 
-local statusNames = { poison = "Яд", stealth = "Скрытность", blind = "Слепота", powerless = "Бессилие", guard = "Защита" }
-local statusColors = { poison = { 0.45, 1, 0.3 }, stealth = { 0.6, 0.7, 1 }, blind = { 0.65, 0.5, 0.95 }, powerless = { 1, 0.55, 0.2 }, guard = { 0.8, 0.85, 0.9 } }
+local statusNames = { poison = "Яд", stealth = "Скрытность", blind = "Слепота", powerless = "Бессилие", guard = "Защита", chill = "Холод" }
+local statusColors = { poison = { 0.45, 1, 0.3 }, stealth = { 0.6, 0.7, 1 }, blind = { 0.65, 0.5, 0.95 }, powerless = { 1, 0.55, 0.2 }, guard = { 0.8, 0.85, 0.9 }, chill = { 0.6, 0.85, 1 } }
 V.statusNames = statusNames
 
 ---------------------------------------------------------------- состояние вида
 function V.start(s)
   V.s = s
+  D.season = s.season
+  V.snow = G.Seasons.season(s.season).snow and V.snowOn ~= false
+  SN.on = V.snow
+  if V.snow then SN.reset() end
   V.sprites = {}
   V.queue = {}
   V.co = nil
@@ -122,7 +128,8 @@ local function wait(t) V.waitT = t; coroutine.yield() end
 function V.showBanner(idx, biome, boss, shrine)
   local desc = ""
   for _, b in ipairs(G.Enemies.bosses) do if b.name == boss then desc = " — " .. b.desc end end
-  local title = G.endless(V.s) and "Бесконечная башня" or ("Башня · " .. idx .. " из " .. G.LEVELS)
+  local L = G.levelDef(V.s)
+  local title = G.endless(V.s) and L.name or (L.name .. " · " .. idx .. " из " .. G.floors(V.s))
   local line = shrine and "В конце этажа святилище: выбери благословение" or ("Босс: " .. (boss or "?") .. desc)
   V.banner = { a = 0, y = 380, title = title, sub = biome .. " — этаж " .. idx, boss = line }
   T.to(V.banner, 0.25, { a = 1, y = 360 }, "outCubic")
@@ -270,6 +277,13 @@ function H.gold(e)
 end
 
 function H.status(e)
+  if e.n == 0 then
+    -- статус снят (удар из Скрытности раскрывает героя)
+    V.disp.st[e.status] = e.total
+    FX.float(statusNames[e.status] .. " пропала", V.hero.x, V.hero.y - 100, { 0.75, 0.75, 0.8 }, "ui16b")
+    wait(0.08)
+    return
+  end
   PL.haptic("warning")
   if e.status == "poison" then SND.play("poison", 0.7) elseif e.status == "stealth" then SND.play("whoosh", 0.6, 1.6) else SND.play("deny", 0.7) end
   V.disp.st[e.status] = e.total
@@ -289,7 +303,22 @@ function H.item(e)
   wait(0.2)
 end
 
+local GIFT_TXT = { enemy = "Мимик!", gold = "Золото", potion = "Зелье", shield = "Щит", mana = "Мана", item = "Предмет" }
+function H.gift(e)
+  SND.play(e.kind == "enemy" and "deny" or "chime", 0.8)
+  FX.burst(e.kind == "enemy" and "hit" or "gold", V.hero.x, V.hero.y - 40, 26, 60)
+  FX.float("Подарок: " .. (GIFT_TXT[e.kind] or "?"), V.hero.x, V.hero.y - 130, e.kind == "enemy" and { 1, 0.45, 0.4 } or { 1, 0.9, 0.55 }, "ui16b")
+  wait(0.25)
+end
+
+function H.slide(e)
+  SND.play("whoosh", 0.7, 1.3)
+  FX.float("Наледь!", V.hero.x, V.hero.y - 120, { 0.7, 0.9, 1 }, "ui16b")
+  wait(0.12)
+end
+
 function H.proc(e)
+  if e.item == "chill" then FX.float("Холод: зелье вдвое слабее", V.hero.x, V.hero.y - 130, { 0.6, 0.85, 1 }, "ui14"); SND.play("deny", 0.5); wait(0.1); return end
   SND.play("proc", 0.7)
   V.invGlow[e.item] = 1
   wait(0.1)
@@ -306,6 +335,22 @@ function H.ehit(e)
   FX.float("-" .. e.n, sp.x + 20, sp.y - 40, { 1, 0.9, 0.5 }, "num20")
   FX.burst("hit", sp.x, sp.y, 14, 30)
   wait(0.06)
+end
+
+function H.bossslain(e)
+  PL.haptic("success")
+  SND.play("bossdie", 0.8, 1, 0)
+  local sp = spriteAt(e.row, 2)
+  if sp then
+    sp.flash = 1; T.to(sp, 0.4, { flash = 0 })
+    sp.sx, sp.sy = 1.08, 0.92
+    T.to(sp, 0.4, { sx = 1, sy = 1 }, "outElastic")
+    FX.burst("hit", sp.x, sp.y, 60, 140, { 0.8, 0.3, 1 })
+    FX.burst("gold", sp.x, sp.y, 40, 120)
+  end
+  FX.doShake(12); FX.doFlash({ 1, 1, 1 }, 0.5)
+  FX.float("БОСС ПОВЕРЖЕН", A.W / 2, 420, { 1, 0.85, 0.4 }, "num14", true)
+  wait(0.4)
 end
 
 function H.edie(e)
@@ -585,6 +630,7 @@ function V.update(dt)
     dt = dt * 0.05
   end
   local sdt = dt * V.speed
+  if V.snow then SN.turn = V.s.turn; SN.update(dt) end
   T.update(sdt)
   FX.update(sdt)
   if V.dying then
@@ -706,17 +752,98 @@ function V.cardAt(x, y)
 end
 
 -- модалка: прямоугольники вариантов
+local setHint -- ниже: подсказка набора у предмета
+-- заголовок, описание, цвет и (для связки проклятого сундука) строки предметов варианта выбора
+local function optionText(o)
+  local title, desc, col = "", "", A.colors.text
+  local iconKind, bundleLines
+  if o.t == "item" then
+    local def = G.Items.list[o.id]
+    title, desc, col = def.name, def.desc:gsub("\n", ". "), D.itemColor(o.id)
+    if def.set then desc = desc .. "\n" .. setHint(o.id) end
+    iconKind = "gem"
+  elseif o.t == "bundle" then
+    local n1 = o.ids[1] and G.Items.list[o.ids[1]].name or "—"
+    local n2 = o.ids[2] and G.Items.list[o.ids[2]].name or "—"
+    title, desc, col = "Взять оба", "", A.colors.cursed
+    iconKind = "gem"
+    -- что даёт каждый из двух: польза синим, проклятие красным
+    local rare, curse = o.ids[2] and G.Items.list[o.ids[2]], o.ids[1] and G.Items.list[o.ids[1]]
+    bundleLines = {}
+    if rare then bundleLines[#bundleLines + 1] = { rare.name .. ": " .. rare.desc:gsub("\n", ". "), { 0.5, 0.62, 1 } } end
+    if curse then bundleLines[#bundleLines + 1] = { curse.name .. ": " .. curse.desc:gsub("\n", ". "), { 0.95, 0.38, 0.32 } } end
+  elseif o.t == "pay_hp" then title, desc = "Откупиться", "−" .. o.v .. " здоровья, без награды"
+  elseif o.t == "potion" and o.label == "full" then title, desc = "Лекарь", "Полное лечение"
+  elseif o.t == "potion" then title, desc = "Зелье", "+" .. o.v .. " к здоровью"
+  elseif o.t == "mana" then title, desc = "Зелье маны", "+" .. o.v .. " маны"
+  elseif o.t == "heart" then title, desc = "Сердце", "+1 к макс. здоровью"
+  elseif o.t == "shield" then title, desc = "Щит", "Броня " .. o.v
+  elseif o.t == "gold" then title, desc = "Золото", "+" .. o.v .. " золота"
+  elseif o.t == "omen" then
+    local set = G.Items.sets[o.set]
+    local parts = {}
+    for _, b in ipairs(set.bonuses) do parts[#parts + 1] = b.need .. ": " .. b.desc:gsub("\n", ". ") end
+    title, desc, col = "Набор «" .. set.name .. "»", table.concat(parts, " · "), { 1, 0.85, 0.5 }
+    iconKind = "gem"
+  elseif o.t == "bless" then
+    local b = G.BLESS[o.id]
+    title, desc, col = b.name, b.desc, { 1, 0.85, 0.5 }
+    if o.id == "relic" and o.item then
+      local def = G.Items.list[o.item]
+      title, desc, col = "Реликвия: " .. def.name, def.desc:gsub("\n", ". "), D.itemColor(o.item)
+    end
+  end
+  return title, desc, col, bundleLines
+end
+
+-- высота текста варианта: описание или строки связки, плюс место под цену
+local OPT_TEXT_W = A.W - 80 - 120
+local function optionHeight(o)
+  local _, desc, _, bl = optionText(o)
+  local f = A.fonts.ui14
+  local th = 0
+  if bl then
+    for _, l in ipairs(bl) do local _, wr = f:getWrap(l[1], OPT_TEXT_W); th = th + #wr * f:getHeight() + 2 end
+  elseif desc ~= "" then
+    local _, wr = f:getWrap(desc, OPT_TEXT_W); th = #wr * f:getHeight()
+  end
+  return math.max(118, 46 + th + (o.price and 30 or 16))
+end
+
 function V.optionRects()
   local p = V.s.pending
   if not p then return {} end
   local rects = {}
   local n = #p.options
-  local h, gap = 118, 14
-  local total = n * h + (n - 1) * gap
-  local y0 = 470 - total / 2
-  for i = 1, n do rects[i] = { x = 40, y = y0 + (i - 1) * (h + gap), w = A.W - 80, h = h, idx = i } end
-  if p.canSkip then rects[#rects + 1] = { x = A.W / 2 - 110, y = y0 + total + 26, w = 220, h = 52, idx = 0 } end
+  local gap = 14
+  local hs, total = {}, (n - 1) * gap
+  for i = 1, n do hs[i] = optionHeight(p.options[i]); total = total + hs[i] end
+  local y0 = math.max(150, 470 - total / 2)
+  local y = y0
+  for i = 1, n do rects[i] = { x = 40, y = y, w = A.W - 80, h = hs[i], idx = i }; y = y + hs[i] + gap end
+  -- «Пропустить» и «Заменить» (Торговец за золото, ритуал «Переброс» — бесплатно) в одном ряду
+  local reroll = G.rerollCost(V.s) ~= nil
+  if p.canSkip and reroll then
+    rects[#rects + 1] = { x = A.W / 2 - 230, y = y0 + total + 26, w = 220, h = 52, idx = 0 }
+    rects[#rects + 1] = { x = A.W / 2 + 10, y = y0 + total + 26, w = 220, h = 52, idx = -1 }
+  elseif p.canSkip then
+    rects[#rects + 1] = { x = A.W / 2 - 110, y = y0 + total + 26, w = 220, h = 52, idx = 0 }
+  elseif reroll then
+    rects[#rects + 1] = { x = A.W / 2 - 110, y = y0 + total + 26, w = 220, h = 52, idx = -1 }
+  end
   return rects
+end
+
+-- предметы набора по алфавиту (для иконки Знамения)
+local setItemsCache = {}
+function V.setItems(set)
+  if not setItemsCache[set] then
+    local out = {}
+    for id, def in pairs(G.Items.list) do if def.set == set and not def.cursed then out[#out + 1] = id end end
+    table.sort(out)
+    setItemsCache[set] = out
+  end
+  return setItemsCache[set]
 end
 
 function V.optionAt(x, y)
@@ -727,19 +854,20 @@ end
 
 ---------------------------------------------------------------- отрисовка
 -- набор предмета: «Набор «Клинки» · есть 1 из 4» (разные предметы одного набора дают бонусы)
-local function setHint(id)
+function setHint(id)
   local def = G.Items.list[id]
   if not def or not def.set then return nil end
   local st = G.Items.sets[def.set]
   return "Набор «" .. st.name .. "»: собрано " .. G.setCount(V.s, def.set) .. " из 4"
 end
 V.setHint = setHint
-local zoneText = { front = "бьёт прямо", left = "бьёт влево", right = "бьёт вправо", frontleft = "бьёт прямо и влево", frontright = "бьёт прямо и вправо", fan = "бьёт прямо и наискосок", passive = "сам не нападает" }
+local zoneText = { front = "атакует прямо", left = "атакует влево", right = "атакует вправо", frontleft = "атакует прямо и влево", frontright = "атакует прямо и вправо", fan = "атакует прямо и наискосок", passive = "сам не нападает" }
 local ST_INFO = {
   poison = "Яд: 1 урона за шаг сквозь броню, слабеет на 1 за шаг",
-  blind = "Слепота: сила монстров скрыта, слабеет на 1 за шаг",
-  powerless = "Бессилие: умение героя недоступно, слабеет на 1 за шаг",
-  stealth = "Скрытность: монстры не бьют, слабеет на 1 за шаг",
+  blind = "Слепота: сила монстров скрыта, слабеет на 1 за шаг (не дольше 4)",
+  powerless = "Бессилие: умение героя недоступно, слабеет на 1 за шаг (не дольше 4)",
+  stealth = "Скрытность: монстры не атакуют, слабеет на 1 за шаг",
+  chill = "Холод: зелья здоровья лечат вдвое слабее, слабеет на 1 за шаг",
   guard = "Защита: +1 брони за шаг, слабеет на 1 за шаг",
 }
 V.ST_INFO = ST_INFO
@@ -869,52 +997,42 @@ end
 
 function V.drawHud()
   local s, d = V.s, V.disp
+  -- Порядок рисования — слоями: подложки и фигуры, потом значки-спрайты, потом тексты по шрифтам.
+  -- Одинаковое подряд склеивается в один вызов отрисовки (в Safari на iPhone кадр дорожает с их числом).
   if not fadeMesh then fadeMesh = { top = fade(0, 70, 0.6, 0), bot = fade(830, 960, 0, 0.85) } end
   lg.setColor(0.03, 0.025, 0.04, 1)
   lg.draw(fadeMesh.top)
   lg.draw(fadeMesh.bot)
 
-  -- выход в меню (забег сохранён, «Продолжить» в меню вернёт сюда)
-  do
-    local b = V.menuBtn
-    lg.setColor(0.06, 0.05, 0.06, 0.75)
-    lg.rectangle("fill", b[1], b[2], b[3], b[4], b[4] / 2, b[4] / 2)
-    lg.setFont(A.fonts.ui16b)
-    lg.setColor(0.92, 0.87, 0.78)
-    lg.printf("‹  Меню", b[1], b[2] + b[4] / 2 - A.fonts.ui16b:getHeight() / 2, b[3], "center")
-    -- тип этажа и номер
-    lg.setColor(0.85, 0.75, 0.58, 0.9)
-    lg.printf(G.floorName(s) .. " — этаж " .. s.level.idx .. (G.endless(s) and "" or (" / " .. G.LEVELS)), 0, b[2] + b[4] / 2 - A.fonts.ui16b:getHeight() / 2, A.W, "center")
-  end
-  -- нижняя строка 1: мана (значок + камни), золото, трофеи
+  local b = V.menuBtn
   local my = HUD_Y
-  -- мана видна только в кольце умения (справа)
-  lg.setFont(A.fonts.hud20)
+  local f16, f20, f12 = A.fonts.ui16b, A.fonts.hud20, A.fonts.ui12
   local gx = 30
-  D.suit("gold", gx, my + 1, 1, 18)
-  lg.setColor(1, 0.84, 0.4)
-  lg.print(tostring(d.gold), gx + 14, my - 13)
-  local tx = gx + 32 + A.fonts.hud20:getWidth(tostring(d.gold))
-  D.icon("skull", tx, my, 18)
-  lg.setColor(0.93, 0.9, 0.84)
-  lg.print(tostring(d.trophies), tx + 14, my - 13)
-  -- пепел (с боссов, остаётся после забега)
-  local ax = tx + 32 + A.fonts.hud20:getWidth(tostring(d.trophies))
-  D.ember(ax, my, 9)
-  lg.setColor(1, 0.7, 0.4)
-  lg.print(tostring(d.ash or 0), ax + 14, my - 13)
-  -- статусы героя рисуются на его карте (D.hero)
-  -- умение: медальон, кольцо заполняется маной
-  local b = V.powerBtn
+  local tx = gx + 32 + f20:getWidth(tostring(d.gold))
+  local ax = tx + 32 + f20:getWidth(tostring(d.trophies))
+  local pb = V.powerBtn
   local p = G.Heroes.powers[s.hero.power]
   local cost = G.powerCost(s)
   local can = G.canUsePower(s) and not V.busy()
   local t = love.timer.getTime()
+  local charges = cost > 0 and math.floor(d.mana / cost) or 0
+  local rects, ix0 = V.invRects()
+  local function itemAt(r) -- центр и масштаб значка предмета (всплывает и светится при получении)
+    local pop = V.invPop[r.it.id] or 0
+    local glow = V.invGlow[r.it.id] or 0
+    return r.x + r.w / 2, r.y + r.h / 2, 1 + pop * 0.4 + glow * 0.15, glow
+  end
+
+  -- 1. подложки и фигуры
+  lg.setColor(0.06, 0.05, 0.06, 0.75)
+  lg.rectangle("fill", b[1], b[2], b[3], b[4], b[4] / 2, b[4] / 2)
+  D.suit("gold", gx, my + 1, 1, 18)
+  D.ember(ax, my, 9)
   lg.setColor(0.07, 0.055, 0.09, 0.95)
-  lg.circle("fill", b.x, b.y, b.r)
+  lg.circle("fill", pb.x, pb.y, pb.r)
   lg.setLineWidth(3)
   lg.setColor(0.25, 0.22, 0.3)
-  lg.circle("line", b.x, b.y, b.r - 4)
+  lg.circle("line", pb.x, pb.y, pb.r - 4)
   -- кольцо из делений по цене умения: каждое деление — единица маны
   do
     local n = math.max(1, cost)
@@ -930,31 +1048,13 @@ function V.drawHud()
       else
         lg.setColor(0.25, 0.27, 0.38)
       end
-      lg.arc("line", "open", b.x, b.y, b.r - 4, a0, a1, 24)
+      lg.arc("line", "open", pb.x, pb.y, pb.r - 4, a0, a1, 24)
     end
   end
-  -- иконка умения; готово — светится и подписано «нажми»
   if can then
     lg.setColor(1, 0.85, 0.4, 0.18 + 0.1 * math.sin(t * 4))
-    lg.circle("fill", b.x, b.y, b.r - 7)
+    lg.circle("fill", pb.x, pb.y, pb.r - 7)
   end
-  D.powerIcon(s.hero.power, b.x, b.y, 19, can and 1 or 0.45)
-  -- маны хватает на несколько применений — маленький счётчик
-  local charges = cost > 0 and math.floor(d.mana / cost) or 0
-  if charges >= 2 then
-    lg.setColor(0.95, 0.78, 0.4)
-    lg.circle("fill", b.x + b.r * 0.72, b.y - b.r * 0.72, 11)
-    lg.setFont(A.fonts.ui12)
-    lg.setColor(0.1, 0.07, 0.05)
-    lg.printf("×" .. charges, b.x + b.r * 0.72 - 14, b.y - b.r * 0.72 - 8, 28, "center")
-  end
-  lg.setFont(A.fonts.ui12)
-  if can then
-    lg.setColor(1, 0.88, 0.5, 0.75 + 0.25 * math.sin(t * 5))
-    lg.printf(p.name .. " — нажми", b.x - 160, b.y - b.r - 20, 200, "right")
-  end
-  -- предметы: отделены чертой от валют, по нажатию — список
-  local rects, ix0 = V.invRects()
   if #rects > 0 then
     lg.setColor(0.85, 0.75, 0.58, 0.35)
     lg.setLineWidth(2)
@@ -964,34 +1064,88 @@ function V.drawHud()
     if r.more then
       lg.setColor(0.85, 0.75, 0.58, 0.18)
       lg.circle("fill", r.x + r.w / 2, r.y + r.h / 2, r.w / 2)
-      lg.setFont(A.fonts.ui16b)
-      lg.setColor(0.95, 0.9, 0.8)
-      lg.printf("+" .. r.more, r.x - 4, r.y + r.h / 2 - A.fonts.ui16b:getHeight() / 2, r.w + 8, "center")
     else
-    local c = D.itemColor(r.it.id)
-    local pop = V.invPop[r.it.id] or 0
-    local glow = V.invGlow[r.it.id] or 0
-    local sc = 1 + pop * 0.4 + glow * 0.15
-    lg.push()
-    lg.translate(r.x + r.w / 2, r.y + r.h / 2)
-    lg.scale(sc)
-    lg.setColor(c[1], c[2], c[3], 0.18)
-    lg.circle("fill", 0, 0, r.w / 2 + 1)
-    D.itemIcon(r.it.id, 0, 0, math.min(r.w, r.h) - 6)
-    if r.it.n > 1 then
-      lg.setFont(A.fonts.ui12)
+      local cx, cy, sc = itemAt(r)
+      local c = D.itemColor(r.it.id)
+      lg.setColor(c[1], c[2], c[3], 0.18)
+      lg.circle("fill", cx, cy, (r.w / 2 + 1) * sc)
+    end
+  end
+
+  -- 2. значки-спрайты
+  D.icon("skull", tx, my, 18)
+  D.powerIcon(s.hero.power, pb.x, pb.y, 19, can and 1 or 0.45)
+  for _, r in ipairs(rects) do
+    if not r.more then
+      local cx, cy, sc = itemAt(r)
+      lg.push()
+      lg.translate(cx, cy)
+      lg.scale(sc)
+      D.itemIcon(r.it.id, 0, 0, math.min(r.w, r.h) - 6)
+      lg.pop()
+    end
+  end
+
+  -- 3. кружки поверх значков: число зарядов умения и число одинаковых предметов
+  if charges >= 2 then
+    lg.setColor(0.95, 0.78, 0.4)
+    lg.circle("fill", pb.x + pb.r * 0.72, pb.y - pb.r * 0.72, 11)
+  end
+  for _, r in ipairs(rects) do
+    if not r.more and r.it.n > 1 then
+      local cx, cy, sc = itemAt(r)
       lg.setColor(0.05, 0.04, 0.05, 0.85)
-      lg.circle("fill", r.w / 2 - 3, r.h / 2 - 3, 8)
+      lg.circle("fill", cx + (r.w / 2 - 3) * sc, cy + (r.h / 2 - 3) * sc, 8 * sc)
+    end
+  end
+
+  -- 4. тексты: по шрифту за раз
+  lg.setFont(f16)
+  lg.setColor(0.92, 0.87, 0.78)
+  lg.printf("‹  Меню", b[1], b[2] + b[4] / 2 - f16:getHeight() / 2, b[3], "center")
+  lg.setColor(0.85, 0.75, 0.58, 0.9)
+  lg.printf(G.floorName(s) .. " — этаж " .. s.level.idx .. (G.endless(s) and "" or (" / " .. G.floors(s))), 0, b[2] + b[4] / 2 - f16:getHeight() / 2, A.W, "center")
+  for _, r in ipairs(rects) do
+    if r.more then
+      lg.setColor(0.95, 0.9, 0.8)
+      lg.printf("+" .. r.more, r.x - 4, r.y + r.h / 2 - f16:getHeight() / 2, r.w + 8, "center")
+    end
+  end
+  lg.setFont(f20)
+  lg.setColor(1, 0.84, 0.4)
+  lg.print(tostring(d.gold), gx + 14, my - 13)
+  lg.setColor(0.93, 0.9, 0.84)
+  lg.print(tostring(d.trophies), tx + 14, my - 13)
+  lg.setColor(1, 0.7, 0.4)
+  lg.print(tostring(d.ash or 0), ax + 14, my - 13)
+  lg.setFont(f12)
+  if charges >= 2 then
+    lg.setColor(0.1, 0.07, 0.05)
+    lg.printf("×" .. charges, pb.x + pb.r * 0.72 - 14, pb.y - pb.r * 0.72 - 8, 28, "center")
+  end
+  if can then
+    lg.setColor(1, 0.88, 0.5, 0.75 + 0.25 * math.sin(t * 5))
+    lg.printf(p.name .. " — нажми", pb.x - 160, pb.y - pb.r - 20, 200, "right")
+  end
+  for _, r in ipairs(rects) do
+    if not r.more and r.it.n > 1 then
+      local cx, cy, sc = itemAt(r)
       lg.setColor(1, 1, 1)
-      lg.printf(tostring(r.it.n), r.w / 2 - 13, r.h / 2 - 11, 20, "center")
+      lg.printf(tostring(r.it.n), cx + (r.w / 2 - 13) * sc, cy + (r.h / 2 - 11) * sc, 20 * sc, "center")
     end
-    if glow > 0 then
-      lg.setBlendMode("add")
-      lg.setColor(c[1], c[2], c[3], glow)
-      lg.circle("fill", 0, 0, r.w / 2 + 4)
-      lg.setBlendMode("alpha")
-    end
-    lg.pop()
+  end
+
+  -- 5. вспышка нового предмета (редко)
+  for _, r in ipairs(rects) do
+    if not r.more then
+      local cx, cy, sc, glow = itemAt(r)
+      if glow > 0 then
+        local c = D.itemColor(r.it.id)
+        lg.setBlendMode("add")
+        lg.setColor(c[1], c[2], c[3], glow)
+        lg.circle("fill", cx, cy, (r.w / 2 + 4) * sc)
+        lg.setBlendMode("alpha")
+      end
     end
   end
 end
@@ -1016,7 +1170,20 @@ function V.drawBoard()
     if hoverCol and r == 1 and not V.busy() then
       if sp.card.kind == "boss" or sp.card.kind == "shrine" or sp.card == s.board[1][hoverCol] then sp.hl = true end
     end
-    D.card(sp.card, sp)
+  end
+  -- слоями по всем картам (см. D.card): карты на поле не перекрываются
+  for _, pass in ipairs(D.PASSES) do
+    if pass == "shadow" then D.shadowPass = true; lg.setBlendMode("alpha", "premultiplied") end
+    for _, sp in ipairs(list) do D.card(sp.card, sp, pass) end
+    if pass == "shadow" then D.shadowPass = false; lg.setBlendMode("alpha") end
+  end
+  if V.snow then
+    for _, sp in ipairs(list) do
+      if sp.card.kind ~= "path" and sp.card.kind ~= "none" then
+        local wide = sp.card.kind == "boss" or sp.card.kind == "shrine"
+        SN.cap(sp.card, sp, wide and (D.CW * 3 + 2 * D.GAP) or D.CW, D.CH)
+      end
+    end
   end
   if V.dying then for _, sp in ipairs(V.dying) do D.card(sp.card, sp) end end
   V.hero.run = V.dragging
@@ -1068,8 +1235,8 @@ end
 
 -- подсказки при первой встрече с механикой: одна за раз, один раз на профиль
 local COACH = {
-  { key = "enemy", test = function(c) return c.kind == "enemy" end, text = "Монстр: встреча отнимает броню, потом здоровье. Число — сила" },
-  { key = "strike", test = function(c) return c.kind == "enemy" and c.zone ~= "passive" end, text = "Грязь внизу карты: туда монстр бьёт проходящих мимо" },
+  { key = "enemy", test = function(c) return c.kind == "enemy" end, text = "Монстр: атака на него стоит брони, потом здоровья. Число — сила" },
+  { key = "strike", test = function(c) return c.kind == "enemy" and c.zone ~= "passive" end, text = "Грязь внизу карты: направление атаки монстра" },
   { key = "potion", test = function(c) return c.kind == "potion" or c.kind == "shield" end, text = "Зелье лечит, щит даёт броню" },
   { key = "mana", test = function(c) return c.kind == "mana" end, text = "Мана копится для умения — кнопка справа внизу" },
   { key = "trap", test = function(c) return c.kind == "toxin" or c.kind == "trace" end, text = "Лужи и ловушки вредят — их лучше обходить" },
@@ -1077,7 +1244,7 @@ local COACH = {
   { key = "chest", test = function(c) return c.kind == "chest" end, text = "Сундук: один предмет на выбор" },
   { key = "merchant", test = function(c) return c.kind == "merchant" end, text = "Торговец продаёт предметы за золото" },
   { key = "status", test = function(c) return c.kind == "enemy" and c.status ~= nil end, text = "Кружок в углу: удар монстра накладывает эффект" },
-  { key = "boss", test = function(c) return c.kind == "boss" end, text = "Босс: обойти нельзя. Умения ранят и могут добить" },
+  { key = "boss", test = function(c) return c.kind == "boss" and c.v > 0 end, text = "Босс: обойти нельзя. Умения ранят и могут добить" },
 }
 local function coachPick(s, seen)
   local vr = G.visibleRows(s)
@@ -1138,7 +1305,7 @@ function V.drawModal()
   lg.setColor(0, 0, 0, 0.65 * a)
   lg.rectangle("fill", 0, 0, A.W, A.H)
   if not p then return end
-  local titles = { chest = "Сундук", merchant = "Торговец", trophy_chest = "Сундук трофеев", curse_chest = "Проклятый сундук", boss_reward = "Награда за босса", shrine = "Святилище" }
+  local titles = { ritual_gift = "Ритуал: Дар", ritual_omen = "Ритуал: Знамение", chest = "Сундук", merchant = "Торговец", trophy_chest = "Сундук трофеев", curse_chest = "Проклятый сундук", boss_reward = "Награда за босса", shrine = "Святилище" }
   local off = (1 - a) * 60
   local rects = V.optionRects()
   local ty = (rects[1] and rects[1].y or 300) - 64 + off
@@ -1152,47 +1319,36 @@ function V.drawModal()
       lg.setFont(A.fonts.ui16b)
       lg.setColor(0.85, 0.85, 0.9, a)
       lg.printf("Пропустить", r.x, y + 15, r.w, "center")
+    elseif r.idx == -1 then
+      local cost = G.rerollCost(V.s) or 0
+      local ok = G.canReroll(V.s)
+      panel(r.x, y, r.w, r.h, a)
+      lg.setFont(A.fonts.ui16b)
+      lg.setColor(0.85, 0.85, 0.9, a * (ok and 1 or 0.5))
+      lg.printf("Заменить", r.x, y + 6, r.w, "center")
+      lg.setFont(A.fonts.ui14)
+      if cost == 0 then
+        lg.setColor(0.6, 0.85, 0.6, a)
+        lg.printf("бесплатно · осталось " .. (V.s.flags.freeRerolls or 0), r.x, y + 28, r.w, "center")
+      else
+        if ok then lg.setColor(1, 0.85, 0.4, a) else lg.setColor(1, 0.3, 0.3, a) end
+        lg.printf(cost .. " золота", r.x, y + 28, r.w, "center")
+      end
     else
       local o = p.options[r.idx]
       local afford = G.canAfford(V.s, o)
       panel(r.x, y, r.w, r.h, a)
-      local title, desc, col = "", "", A.colors.text
-      local iconKind, bundleLines
-      if o.t == "item" then
-        local def = G.Items.list[o.id]
-        title, desc, col = def.name, def.desc:gsub("\n", ". "), D.itemColor(o.id)
-        if def.set then desc = desc .. "\n" .. setHint(o.id) end
-        iconKind = "gem"
-      elseif o.t == "bundle" then
-        local n1 = o.ids[1] and G.Items.list[o.ids[1]].name or "—"
-        local n2 = o.ids[2] and G.Items.list[o.ids[2]].name or "—"
-        title, desc, col = "Взять оба", "", A.colors.cursed
-        iconKind = "gem"
-        -- что даёт каждый из двух: польза синим, проклятие красным
-        local rare, curse = o.ids[2] and G.Items.list[o.ids[2]], o.ids[1] and G.Items.list[o.ids[1]]
-        bundleLines = {}
-        if rare then bundleLines[#bundleLines + 1] = { rare.name .. ": " .. rare.desc:gsub("\n", ". "), { 0.5, 0.62, 1 } } end
-        if curse then bundleLines[#bundleLines + 1] = { curse.name .. ": " .. curse.desc:gsub("\n", ". "), { 0.95, 0.38, 0.32 } } end
-      elseif o.t == "pay_hp" then title, desc = "Откупиться", "−" .. o.v .. " здоровья, без награды"
-      elseif o.t == "potion" and o.label == "full" then title, desc = "Лекарь", "Полное лечение"
-      elseif o.t == "potion" then title, desc = "Зелье", "+" .. o.v .. " к здоровью"
-      elseif o.t == "mana" then title, desc = "Зелье маны", "+" .. o.v .. " маны"
-      elseif o.t == "heart" then title, desc = "Сердце", "+1 к макс. здоровью"
-      elseif o.t == "shield" then title, desc = "Щит", "Броня " .. o.v
-      elseif o.t == "gold" then title, desc = "Золото", "+" .. o.v .. " золота"
-      elseif o.t == "bless" then
-        local b = G.BLESS[o.id]
-        title, desc, col = b.name, b.desc, { 1, 0.85, 0.5 }
-        if o.id == "relic" and o.item then
-          local def = G.Items.list[o.item]
-          title, desc, col = "Реликвия: " .. def.name, def.desc:gsub("\n", ". "), D.itemColor(o.item)
-        end
-      end
+      local title, desc, col, bundleLines = optionText(o)
       -- иконка
       local icx, icy = r.x + 52, y + r.h / 2
       if o.t == "bless" and o.id == "relic" and o.item then D.itemIcon(o.item, icx, icy, 56, a)
       elseif o.t == "bless" then D.icon(G.BLESS[o.id].icon or "angel", icx, icy, 56, nil, a)
       elseif o.t == "item" then D.itemIcon(o.id, icx, icy, 56, a)
+      elseif o.t == "omen" then
+        local ic
+        for _, iid in ipairs(V.setItems(o.set)) do if G.Items.list[iid].rarity ~= "common" then ic = iid; break end end
+        ic = ic or V.setItems(o.set)[1]
+        if ic then D.itemIcon(ic, icx, icy, 56, a) end
       elseif o.t == "bundle" then D.icon("chest_mimic_open", icx, icy, 56, nil, a)
       else
         local ic = ({ potion = "flask_big_red", mana = "flask_big_blue", heart = "ui_heart_full", shield = "px_shield", gold = "coin", pay_hp = "ui_heart_empty" })[o.t]
@@ -1251,9 +1407,9 @@ local CS_ = { 0.6, 0.58, 0.55 }    -- служебное
 -- цвета редкости как в ММО: зелёный, синий, фиолетовый, оранжевый
 local RARITY_COL = { common = { 0.3, 0.85, 0.3 }, rare = { 0.3, 0.6, 1.0 }, epic = { 0.72, 0.4, 1.0 }, legendary = { 1.0, 0.55, 0.1 } }
 local RARITY_NAME = { common = "Необычный предмет", rare = "Редкий предмет", epic = "Эпический предмет", legendary = "Легендарный предмет" }
-local ZONE_SHORT = { front = "Бьёт прямо, если пройти мимо", left = "Бьёт влево-вниз, если пройти мимо", right = "Бьёт вправо-вниз, если пройти мимо",
-  frontleft = "Бьёт прямо и влево, если пройти мимо", frontright = "Бьёт прямо и вправо, если пройти мимо",
-  fan = "Бьёт прямо и наискосок, если пройти мимо", lunge = "Бьёт через ряд, если пройти мимо" }
+local ZONE_SHORT = { front = "Атакует прямо", left = "Атакует влево-вниз", right = "Атакует вправо-вниз",
+  frontleft = "Атакует прямо и влево", frontright = "Атакует прямо и вправо",
+  fan = "Атакует прямо и наискосок", lunge = "Атакует через ряд" }
 
 -- склонение: 1 трофей, 2 трофея, 5 трофеев
 local function plural(n, one, few, many)
@@ -1304,7 +1460,7 @@ function V.infoSpec(info)
     line("Умение: " .. p.name, CB_)
     line("Стоимость: " .. G.powerCost(s) .. " маны")
     line(p.desc, CS_)
-    for _, k in ipairs({ "poison", "blind", "powerless", "stealth", "guard" }) do
+    for _, k in ipairs({ "poison", "blind", "powerless", "chill", "stealth", "guard" }) do
       if (hh.st[k] or 0) > 0 then
         gap()
         line(statusNames[k] .. ": " .. hh.st[k], (k == "stealth" or k == "guard") and CB_ or CR_)
@@ -1338,16 +1494,16 @@ function V.infoSpec(info)
     end
     sp.type = card.zone == "passive" and "Монстр · мирный" or "Монстр · агрессивный"
     call(P.value, "Сила: урон")
-    line("При встрече: −" .. v .. " брони и здоровья", CR_)
+    line("Атака героя: −" .. v .. " брони и здоровья", CR_)
     if card.zone ~= "passive" then
-      line("Удар по проходящим мимо: −" .. v, CR_)
+      line("Атака монстра: −" .. v, CR_)
     end
     if card.status then
       call(P.corner, statusNames[card.status])
       line("Удар накладывает: " .. statusNames[card.status] .. " +" .. v, CR_)
     end
-    if def.steal then line("Удар мимо: −" .. (2 * v) .. " золота вместо здоровья", CR_) end
-    if def.burn then line("Удар мимо сжигает " .. def.burn .. " маны", CR_) end
+    if def.steal then line("Атака монстра: −" .. (2 * v) .. " золота вместо здоровья", CR_) end
+    if def.burn then line("Атака монстра сжигает " .. def.burn .. " маны", CR_) end
     if def.grow then line("Пока виден, каждые 2 хода сила +1 (до +4)", CR_) end
     line("+" .. trophies(v) .. " за победу", CB_)
     if def.reward == "maxhp" then line("+1 к макс. здоровью за победу", CB_) end
@@ -1357,13 +1513,16 @@ function V.infoSpec(info)
   elseif k == "boss" then
     sp.title, sp.titleCol, sp.type = card.name, RARITY_COL.legendary, "Босс"
     if card.v <= 0 then
+      sp.title, sp.type = "Сокровища босса", card.name .. " повержен"
       line("Повержен: подойти и забрать награду", CB_)
     else
-      line("При встрече: −" .. card.v .. " брони и здоровья", CR_)
+      line("Атака героя: −" .. card.v .. " брони и здоровья", CR_)
       line("Обойти нельзя", CR_)
       line("Умения и предметы ранят и могут добить", CS_)
     end
-    for _, b in ipairs(G.Enemies.bosses) do if b.id == card.id and b.desc then line(b.desc, CS_) end end
+    if card.v > 0 then
+      for _, b in ipairs(G.Enemies.bosses) do if b.id == card.id and b.desc then line(b.desc, CS_) end end
+    end
   elseif k == "shrine" then
     sp.title, sp.titleCol, sp.type = "Портал", { 0.75, 0.6, 1 }, "Выход с этажа"
     line("Переход на следующий этаж", CB_)
@@ -1374,6 +1533,7 @@ function V.infoSpec(info)
     sp.type = (t.fx and t.fx ~= "trophy") and "Ловушка" or "Останки"
     if t.fx == "dmg" then call(P.value, "Урон"); line("−" .. card.v .. " брони и здоровья", CR_)
     elseif t.fx == "trophy" then call(P.value, "Трофеи"); line("+" .. trophies(card.v), CB_); line("Трофеи тратятся в Сундуке трофеев", CS_)
+    elseif t.fx == "slide" then line(t.desc, CB_); line("Если впереди есть карта — сразу шаг на неё, выбора нет", CS_)
     elseif t.fx then call(P.value, statusNames[t.fx]); line(statusNames[t.fx] .. " +" .. card.v, CR_); line(ST_INFO[t.fx], CS_)
     else line("Ничего не даёт", CS_) end
   elseif k == "toxin" then
@@ -1492,7 +1652,11 @@ local function drawInventory()
   local nf, df = A.fonts.ui16b, A.fonts.ui14
   local tw = A.W - 120
   V.invScroll = math.max(0, math.min(V.invScroll, V.invMaxScroll()))
-  lg.setScissor(0, 120 * (lg.getWidth() / A.W), lg.getWidth(), (A.H - 120 - 80) * (lg.getHeight() / A.H))
+  -- ножницы в экранных координатах: через текущее преобразование (сдвиг полей и масштаб в браузере)
+  local osx, osy, osw, osh = lg.getScissor()
+  local x1, y1 = lg.transformPoint(0, 120)
+  local x2, y2 = lg.transformPoint(A.W, A.H - 80)
+  lg.intersectScissor(x1, y1, x2 - x1, y2 - y1)
   local y = 132 - V.invScroll
   if #items == 0 then
     lg.setFont(df); lg.setColor(CS_[1], CS_[2], CS_[3])
@@ -1561,7 +1725,7 @@ local function drawInventory()
       y = y + 12
     end
   end
-  lg.setScissor()
+  if osx then lg.setScissor(osx, osy, osw, osh) else lg.setScissor() end
   -- шапка поверх прокрутки
   lg.setColor(0.03, 0.025, 0.04, 1)
   lg.rectangle("fill", 0, 0, A.W, 120)

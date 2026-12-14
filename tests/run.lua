@@ -91,13 +91,49 @@ test("twin rune repeats power, blood seal pays with hp", function()
   s.items = {}
   local boss = { kind = "boss", id = "rat_king", v = 20, name = "B" }
   s.board[2] = { boss, boss, boss }
-  s.hero.power = "spark"; s.hero.mana = 4
+  s.hero.power = "spark"; s.hero.mana = 6 -- руна близнецов: умение дороже на 2
   G.addItem(s, "twin_rune")
   G.act(s, { type = "power" })
   eq(boss.v, 16, "spark twice")
   G.addItem(s, "blood_seal")
   s.hero.mana = 0; s.hero.hp = 14; s.hero.maxHp = 14
   eq(G.canUsePower(s), true)
+end)
+
+test("novice bonus per hero", function()
+  local M = require("core.meta")
+  local p = M.newProfile()
+  eq(M.isNovice(p, "poisoner"), true)
+  for i = 1, 3 do M.recordRun(p, G.new({ seed = i, hero = "wanderer" }), "d0") end
+  eq(M.isNovice(p, "wanderer"), false, "wanderer after 3 runs")
+  eq(M.isNovice(p, "poisoner"), true, "poisoner still novice")
+end)
+
+test("effect kill counts as victory", function()
+  local s = G.new({ seed = 5 }); blank(s); s.items = {}
+  G.addItem(s, "piggy")
+  local g0 = s.hero.gold
+  s.board[2][2] = { kind = "enemy", id = "rat", v = 2, zone = "front" }
+  G.hitEnemy(s, 2, 2, 5, "blade")
+  eq(s.hero.gold, g0 + 1, "piggy from blade kill")
+end)
+
+test("every non-cursed item belongs to a set and set order lists all sets", function()
+  local order = {}
+  for _, id in ipairs(G.Items.setOrder) do order[id] = true end
+  for id in pairs(G.Items.sets) do assert(order[id], "set missing in setOrder: " .. id) end
+  for id, d in pairs(G.Items.list) do
+    if not d.cursed then assert(d.set and G.Items.sets[d.set], "no set: " .. id) end
+  end
+end)
+
+test("lantern converts blindness into mana, bone broker pays with trophies", function()
+  local s = G.new({ seed = 6 }); blank(s); s.items = {}
+  G.addItem(s, "lantern"); s.hero.mana = 0
+  G.addStatus(s, "blind", 2)
+  eq(s.hero.st.blind, 0); eq(s.hero.mana, 2)
+  G.addItem(s, "bone_broker"); s.hero.gold = 3; s.hero.trophies = 10
+  assert(G.canAfford(s, { price = 8, cur = "gold" }))
 end)
 
 test("rarity tiers all present", function()
@@ -338,11 +374,47 @@ test("ascension rules apply", function()
   assert(G.itemCount(s8, "rusty_chain") == 1)
 end)
 
-test("win unlocks next ascension", function()
+test("win unlocks next difficulty of the level", function()
   local p = M.newProfile()
   local s = G.new({ seed = 2 }); s.over, s.won = true, true
   local rep = M.recordRun(p, s, nil)
-  eq(p.maxAsc, 1); eq(rep.ascUnlocked, 1)
+  eq(M.diffOpen(p, "tower"), 2); eq(rep.diffUnlocked, 2)
+  assert(rep.coins > 0 and p.coins == rep.coins)
+  local h = G.new({ seed = 2, diff = 2 }); h.over, h.won = true, true
+  eq(h.asc, 4)
+  M.recordRun(p, h, nil)
+  eq(M.diffOpen(p, "tower"), 3)
+  -- бесконечная без сложностей
+  local e = G.new({ seed = 2, tower = "endless" }); e.over = true
+  M.recordRun(p, e, nil)
+  eq(M.diffOpen(p, "endless"), 1)
+end)
+
+test("difficulties map to ascension; levels and old modes", function()
+  eq(G.new({ seed = 1, diff = 3 }).asc, 8)
+  eq(G.new({ seed = 1, asc = 5 }).diff, 2)
+  local e = G.new({ seed = 1, mode = "endless" })
+  eq(e.tower, "endless"); eq(G.endless(e), true); eq(e.season, "dungeon")
+  local t = G.new({ seed = 1, tower = "tower" })
+  eq(G.floors(t), 10); eq(t.mode, "tower")
+  -- старое сохранение без s.tower
+  t.tower = nil; t.mode = "endless"; eq(G.endless(t), true)
+end)
+
+test("old profile migrates to level records", function()
+  local p = M.newProfile(); p.towers = nil
+  p.bestLevel, p.bestEndless, p.maxAsc, p.wins = 7, 15, 5, 3
+  M.migrate(p)
+  eq(p.towers.tower.best, 7); eq(p.towers.endless.best, 15); eq(p.towers.tower.open, 3)
+  local q = M.newProfile(); q.towers = nil; q.maxAsc = 1; M.migrate(q); eq(q.towers.tower.open, 2)
+end)
+
+test("seasonal items only in their season", function()
+  local Items = G.Items
+  Items.list.__test_ny = { name = "t", rarity = "common", season = "newyear", desc = "" }
+  local s = G.new({ seed = 1 })
+  for i = 1, 300 do assert(G.rollItem(s, { _exact = "common" }) ~= "__test_ny") end
+  Items.list.__test_ny = nil
 end)
 
 test("necromancer powers", function()
@@ -351,7 +423,8 @@ test("necromancer powers", function()
   s.board[2][1] = { kind = "enemy", id = "rat", v = 3, zone = "front" }
   s.board[2][3] = { kind = "enemy", id = "rat", v = 5, zone = "front" }
   G.act(s, { type = "power" })
-  local d = s.board[2][1]; assert(d.kind ~= "path" and d.kind ~= "enemy"); eq(s.hero.armor, 5)
+  local d = s.board[2][1]; assert(d.kind ~= "path" and d.kind ~= "enemy")
+  eq(s.hero.armor, 6) -- 3 + 2 от умения, +1 от Колчана: падение от умения — тоже победа
 end)
 
 test("run save/load roundtrip keeps playing", function()
@@ -447,9 +520,177 @@ end)
 test("each floor type has its own enemies", function()
   local seen = {}
   for _, b in ipairs(G.Enemies.biomes) do
-    for _, id in ipairs(b.pool) do assert(not seen[id], id .. " in two biomes"); seen[id] = true; assert(G.Enemies.list[id]) end
+    -- в Подземелье у каждого типа этажа свои монстры; сезонные этажи берут из общего пула сезона
+    for _, id in ipairs(b.pool) do
+      if not b.season then assert(not seen[id], id .. " in two biomes"); seen[id] = true end
+      assert(G.Enemies.list[id], id)
+    end
     assert(b.bg and b.name)
   end
+end)
+
+test("merchant reroll costs gold and grows", function()
+  local s = G.new({ seed = 3, hero = "wanderer" }); blank(s)
+  s.hero.gold = 30
+  s.board[1][2] = { kind = "merchant" }
+  G.act(s, { type = "move", col = 2 })
+  eq(s.pending.kind, "merchant")
+  local c1 = G.rerollCost(s)
+  assert(c1 and c1 > 0)
+  local before = s.pending.options[1].id
+  G.act(s, { type = "reroll" })
+  eq(s.hero.gold, 30 - c1)
+  assert(s.pending.options[1].id ~= before, "new item")
+  eq(G.rerollCost(s), c1 + 2)
+  s.hero.gold = 0
+  eq(G.canReroll(s), false)
+end)
+
+test("rituals: gift, omen, free rerolls", function()
+  local s = G.new({ seed = 5, hero = "wanderer", ritual = "gift" })
+  eq(s.pending.kind, "ritual_gift"); eq(#s.pending.options, 3); eq(s.pending.canSkip, false)
+  local cursed = false
+  for _, it in ipairs(s.items) do if G.Items.list[it.id].cursed then cursed = true end end
+  assert(cursed, "gift comes with a curse")
+  local id = s.pending.options[2].id
+  local turn = s.turn
+  G.act(s, { type = "choose", idx = 2 })
+  eq(s.pending, nil); eq(s.turn, turn, "no turn spent")
+  local has = false
+  for _, it in ipairs(s.items) do if it.id == id then has = true end end
+  assert(has, "gift item taken")
+  s = G.new({ seed = 5, hero = "wanderer", ritual = "omen" })
+  eq(s.pending.options[1].t, "omen")
+  local set = s.pending.options[1].set
+  G.act(s, { type = "choose", idx = 1 })
+  eq(s.flags.omenSet, set)
+  s = G.new({ seed = 5, hero = "wanderer", ritual = "reroll" }); blank(s)
+  s.hero.gold = 0
+  s.board[1][2] = { kind = "chest" }
+  G.act(s, { type = "move", col = 2 })
+  eq(G.rerollCost(s), 0)
+  G.act(s, { type = "reroll" })
+  eq(s.flags.freeRerolls, G.RITUAL_REROLLS - 1)
+  local M = require("core.meta")
+  local p = M.newProfile(); p.ash = 7
+  eq(M.payRitual(p, "gift"), true); eq(p.ash, 2); eq(M.payRitual(p, "reroll"), false)
+  -- у каждого ритуала есть и бонус, и цена
+  for _, r in ipairs(M.RITUALS) do assert(r.plus and r.minus, r.id) end
+  local g = G.new({ seed = 5, hero = "wanderer", ritual = "glass" })
+  eq(g.hero.maxHp, G.new({ seed = 5, hero = "wanderer" }).hero.maxHp - G.PACT.glass_hp)
+end)
+
+test("new year: levels, biomes, final boss, gifts", function()
+  local S = G.Seasons
+  for _, lid in ipairs(S.list.newyear.levels) do
+    local L = S.level(lid)
+    for _, b in ipairs(L.biomes) do assert(G.Enemies.biomeIdx[b], b) end
+    local found = false
+    for _, b in ipairs(G.Enemies.bosses) do if b.id == L.final then found = true end end
+    assert(found, L.final)
+    local s = G.new({ seed = 3, tower = lid })
+    eq(s.season, "newyear"); eq(G.floors(s), 10)
+    eq(G.Enemies.biomes[s.level.biome].season, "newyear")
+  end
+  -- подарок: польза или мимик, детерминированно по зерну
+  local s = G.new({ seed = 5, tower = "ny_forest" }); blank(s)
+  s.hero.hp, s.hero.maxHp, s.hero.armor = 40, 40, 0
+  local kinds = {}
+  for i = 1, 60 do local g = G.openGift(s); kinds[g.kind] = true end
+  assert(kinds.enemy and kinds.gold and kinds.potion, "gift contents vary")
+  s.board[1][2] = { kind = "gift" }
+  G.act(s, { type = "move", col = 2 })
+  eq(s.turn, 1)
+end)
+
+test("new year: chill halves potions, toys hit twice, ice slides", function()
+  local s = G.new({ seed = 1, tower = "ny_forest" }); blank(s)
+  s.hero.hp, s.hero.maxHp = 10, 40
+  G.addStatus(s, "chill", 2)
+  s.board[1][2] = { kind = "potion", v = 8 }
+  G.act(s, { type = "move", col = 2 })
+  eq(s.hero.hp, 14)
+  -- игрушка 4: два удара по 2, броня 1 гасит по 1 с каждого? броня тратится
+  s = G.new({ seed = 1, tower = "ny_workshop" }); blank(s)
+  s.hero.hp, s.hero.armor = 20, 0
+  s.board[2][2] = { kind = "enemy", id = "ny_soldier", v = 4, zone = "front" }
+  G.act(s, { type = "move", col = 2 })
+  eq(s.hero.hp, 16)
+  -- наледь: шаг на неё — и ещё один шаг прямо
+  s = G.new({ seed = 1, tower = "ny_caves" }); blank(s)
+  s.board[1][2] = { kind = "trace", id = "ice", v = 0 }
+  s.board[2][2] = { kind = "gold", v = 5 }
+  local g0, t0 = s.hero.gold, s.turn
+  G.act(s, { type = "move", col = 2 })
+  eq(s.hero.gold, g0 + 5); eq(s.turn, t0 + 2)
+end)
+
+test("dungeon never rolls gifts or new year monsters", function()
+  for seed = 1, 20 do
+    local s = G.new({ seed = seed })
+    for r = 1, #s.board do for c = 1, G.COLS do
+      local cd = s.board[r][c]
+      assert(cd.kind ~= "gift")
+      if cd.kind == "enemy" then assert(not cd.id:match("^ny_"), cd.id) end
+    end end
+  end
+end)
+
+test("room: placement, carpets, small on tables, walls", function()
+  local R = require("core.data.room")
+  local room = R.newRoom()
+  local tbl = R.byId.table_wood
+  assert(R.canPlace(room, tbl, 0, 0, 0))
+  room.placed[#room.placed + 1] = { id = "table_wood", x = 0, y = 0, rot = 0 }
+  assert(not R.canPlace(room, R.byId.chair_wood, 1, 1, 0), "chair on table cell")
+  local ok, host = R.canPlace(room, R.byId.coffee, 1, 1, 0)
+  assert(ok and host == room.placed[1], "cup on table")
+  room.placed[#room.placed + 1] = { id = "coffee", x = 1, y = 1, rot = 0 }
+  eq(R.hostOf(room, room.placed[2]), room.placed[1])
+  assert(not R.canPlace(room, R.byId.books, 1, 1, 0), "two smalls on one cell")
+  assert(R.canPlace(room, R.byId.carpet_round, 0, 0, 0), "carpet under table")
+  assert(not R.canPlace(room, R.byId.bed_wood, 4, 4, 0), "out of 6x6")
+  assert(R.canPlace(room, R.byId.mirror, 2, 1, 0))
+  room.placed[#room.placed + 1] = { id = "mirror", x = 2, y = 0, wall = 1, rot = 0 }
+  assert(not R.canPlace(room, R.byId.mirror, 2, 1, 0), "same wall slot")
+  assert(R.canPlace(room, R.byId.mirror, 2, 2, 0), "other wall")
+end)
+
+test("room: encode/decode keeps layout, finish and origin", function()
+  local R = require("core.data.room")
+  local room = R.demoRoom(4)
+  room.placed[1].o = { l = "ny_caves", d = 3, day = "2026-12-24" }
+  local s = R.encode(room, { ny_caves = 3 })
+  local r2, tr = R.decode(s)
+  eq(#r2.placed, #room.placed); eq(r2.floor, room.floor); eq(tr.ny_caves, 3)
+  eq(r2.placed[1].o.l, "ny_caves"); eq(r2.placed[1].o.day, "2026-12-24")
+  eq(R.encode(r2, tr), s)
+  assert(R.decode("garbage") == nil)
+  local lines = R.originText(r2.placed[1].o, G.Seasons, G.Enemies)
+  eq(lines[1], "Новогодний · Ледяные пещеры")
+end)
+
+test("room loot: final boss win gives an item of that level, with origin", function()
+  local M = require("core.meta")
+  local R = require("core.data.room")
+  local p = M.newProfile(); M.migrate(p)
+  local s = G.new({ seed = 2, tower = "ny_workshop", diff = 2 })
+  s.won, s.over = true, true
+  local rep = M.recordRun(p, s, nil)
+  eq(#rep.decor, 1)
+  local it = R.byId[rep.decor[1].id]
+  eq(it.src, "ny_workshop")
+  eq(p.decor[it.id], 1)
+  eq(p.drops[it.id][1].l, "ny_workshop"); eq(p.drops[it.id][1].d, 2)
+  eq(p.trophies.ny_workshop, 2)
+  -- поражение в обычной башне — без вещи
+  local s2 = G.new({ seed = 3 }); s2.over = true
+  eq(#M.recordRun(p, s2, nil).decor, 0)
+  -- все вещи пула собраны — повтор превращается в монеты
+  for _, x in ipairs(R.poolOf("ny_workshop")) do p.decor[x.id] = 1 end
+  local c0 = p.coins
+  local rep3 = M.recordRun(p, s, nil)
+  assert(rep3.decor[1].dup and p.coins > c0 + rep3.coins - 1)
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))
