@@ -16,10 +16,16 @@ def add(name, ims):
         for i, im in enumerate(ims): frames.append(('%s_anim_f%d' % (name, i), im))
 we = Image.open(os.path.join(DL, 'althaj/WinterEnemies.png')).convert('RGBA')
 c = we.width // 2
-for name, (x, y) in [('ny_snowkid', (0, 0)), ('ny_elf', (1, 0)), ('ny_present', (0, 1)), ('ny_popsicle', (1, 1))]:
-    add(name, [we.crop((x*c, y*c, (x+1)*c, (y+1)*c))])
+# ny_snowkid, ny_elf, ny_present, ny_popsicle, ny_ginger, ny_slime, ny_krampling, ny_snowball, ak_gift, ak_tree —
+# свой арт в стиле 0x72 (assets/own, tools/own_art.py): паковые версии выбивались по стилю и плотности пикселя
+OWN = os.path.join(sys.argv[4], 'assets/own')
+def own(name):
+    fs = sorted(f for f in os.listdir(OWN) if f.startswith(name + '_') and f[len(name) + 1:-4].isdigit())
+    add(name, [Image.open(os.path.join(OWN, f)).convert('RGBA') for f in fs])
+for name in ('ny_snowkid', 'ny_elf', 'ny_present', 'ny_popsicle', 'ny_ginger', 'ny_slime', 'ny_krampling', 'ny_snowball', 'ak_gift', 'ak_tree'):
+    own(name)
 ad = os.path.join(DL, 'admurin85/Monster_Pack_85/Monster Pack 85 (Event 3)/Spritesheets')
-for name, f in [('ny_ginger', 'Gingerbread/Christmas_Gingerbread_Idle.png'), ('ny_slime', 'Slime/Christmas_Slime_Idle.png'), ('ny_krampling', 'Devil/Christmas_Devil_Idle.png')]:
+for name, f in []:
     im = Image.open(os.path.join(ad, f)).convert('RGBA')
     add(name, [im.crop((i*128, 0, (i+1)*128, 128)) for i in range(4)])
 # снеговик Colorsqueaks: первая полоса, кадры режем по пустым столбцам
@@ -40,11 +46,11 @@ while x < len(cols):
         while x < len(cols) and cols[x]: x += 1
         segs.append((s, x))
     else: x += 1
-add('ny_snowball', [strip.crop((s, 0, e, strip.height)) for s, e in segs][:3])
+# снеговик Colorsqueaks заменён своим (ny_snowball)
 ak = os.path.join(DL, 'akari/Christmas_icon_pack/Christmas icon pack/16x16')
 for name, f in [('ak_snowflake', 'snowflake.png'), ('ak_mistletoe', 'mistletoe.png'), ('ak_drum', 'drum.png'), ('ak_star', 'star.png'),
-                ('ak_candy', 'Candy cane.png'), ('ak_gift', 'gift 1.png'), ('ak_gift2', 'gift 2.png'), ('ak_trumpet', 'trumpet.png'),
-                ('ak_hat', 'Christmas hat.png'), ('ak_tree', 'christmas tree.png')]:
+                ('ak_candy', 'Candy cane.png'), ('ak_gift2', 'gift 2.png'), ('ak_trumpet', 'trumpet.png'),
+                ('ak_hat', 'Christmas hat.png')]:
     add(name, [Image.open(os.path.join(ak, f)).convert('RGBA')])
 # 0x72 в зимних тонах: яркость -> градиент палитры (умножение цвета не делает зелёного огра белым)
 T72 = os.path.join(sys.argv[4], 'assets/0x72')

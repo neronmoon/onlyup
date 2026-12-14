@@ -23,7 +23,9 @@ S.enemy = {
 S.trace = { bones = "skull", spores = "sk_0_2", fog = "sk_1_5", trap = "floor_spikes", fire = "sk_2_1", seal = "sk_5_0", rubble = "weapon_spear" }
 -- иконки умений и значок «нападает сам»
 S.power = { spark = "sk_1_3", whirl = "sk_2_2", stance = "sk_1_6", miasma = "sk_0_1", raise_dead = "sk_3_1", harvest = "sk_3_7", drink_venom = "sk_0_5",
-  fireball = "sk_2_5", inferno = "sk_2_4", prayer = "sk_6_4", holy_shield = "sk_5_5", smite = "sk_6_5", shadow_step = "sk_3_5", pickpocket = "sk_4_2" }
+  fireball = "sk_2_5", inferno = "sk_2_4", prayer = "sk_6_4", holy_shield = "sk_5_5", smite = "sk_6_5", shadow_step = "sk_3_5", pickpocket = "sk_4_2",
+  execute = "sk_4_6", roar = "sk_6_7", aimed_shot = "sk_4_5", volley = "sk_4_4", cleanse = "sk_6_3", consecrate = "sk_5_7",
+  bribe = "sk_6_6", guard_pay = "sk_5_6", blood_bolt = "sk_2_7", hex = "sk_3_4", forge = "sk_7_0", temper = "sk_5_3" }
 S.aggro = "sk_4_0"
 S.boss = {
   rat_king = { "big_zombie" }, colossus = { "ogre" }, brood = { "ogre", { 0.6, 1, 0.55 } },

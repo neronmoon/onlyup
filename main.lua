@@ -55,6 +55,7 @@ local function parseArgs(args)
     elseif a == "--selshot" then o.selshot = true
   elseif a == "--roomshot" then o.roomshot = true
   elseif a == "--icetest" then o.icetest = true
+  elseif a == "--sheet" then o.sheet = true
   elseif a == "--infotest" then o.infotest = true
   elseif a == "--invtest" then o.invtest = true
   elseif a == "--transtest" then o.transtest = true
@@ -260,6 +261,49 @@ function love.load(args)
   app.opts = parseArgs(args or {})
   app.perf = app.opts.perf
   lg.setDefaultFilter("linear", "linear")
+  if app.opts.sheet then
+    local Spr = require("client.sprites")
+    Spr.load()
+    local list = dofile(os.getenv("SHEET_LIST"))
+    local CW, CH, COLS = 120, 132, 12
+    local font = lg.newFont(11)
+    local groups, order = {}, {}
+    for _, e in ipairs(list) do
+      if not groups[e.g] then groups[e.g] = {}; order[#order + 1] = e.g end
+      table.insert(groups[e.g], e)
+    end
+    local page = 0
+    for _, g in ipairs(order) do
+      local items = groups[g]
+      local per = COLS * 6
+      for start = 1, #items, per do
+        page = page + 1
+        local n = math.min(per, #items - start + 1)
+        local rows = math.ceil(n / COLS)
+        local cv = lg.newCanvas(COLS * CW, rows * CH + 30)
+        lg.setCanvas(cv); lg.clear(0.11, 0.09, 0.14, 1)
+        lg.setFont(font); lg.setColor(1, 1, 1); lg.print(g, 8, 6)
+        for i = 0, n - 1 do
+          local e = items[start + i]
+          local cx, cy = (i % COLS) * CW, math.floor(i / COLS) * CH + 30
+          if Spr.has(e.name) then
+            local s = Spr.fit(e.name, 96, 96, 1, 6)
+            if e.tint then lg.setColor(e.tint[1], e.tint[2], e.tint[3]) else lg.setColor(1, 1, 1) end
+            Spr.draw(e.name, cx + CW / 2, cy + 104, { scale = s, frame = 1 })
+          else
+            lg.setColor(1, 0.3, 0.3); lg.print("НЕТ " .. e.name, cx + 4, cy + 50)
+          end
+          lg.setColor(0.85, 0.85, 0.85)
+          lg.printf(e.label, cx + 2, cy + 108, CW - 4, "center")
+        end
+        lg.setCanvas()
+        cv:newImageData():encode("png", string.format("sheet_%02d.png", page))
+      end
+    end
+    print("SHEET pages", page)
+    love.event.quit()
+    return
+  end
   -- десктоп: окно 540×960 не влезает в низкий экран ноутбука — уменьшаем с теми же пропорциями
   if not PL.web and not PL.mobile then
     local _, dh = love.window.getDesktopDimensions()
