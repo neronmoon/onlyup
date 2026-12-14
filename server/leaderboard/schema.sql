@@ -28,3 +28,7 @@ CREATE TABLE IF NOT EXISTS profiles (
 CREATE INDEX IF NOT EXISTS profiles_at ON profiles (at DESC);
 -- настройки без пересборки: key='seasons', value='dungeon,newyear'
 CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- 2026-12-14: уровень (id башни) и сложность забега
+-- ALTER TABLE runs ADD COLUMN tower TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE runs ADD COLUMN diff INTEGER NOT NULL DEFAULT 1;

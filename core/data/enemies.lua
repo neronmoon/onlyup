@@ -15,7 +15,7 @@ E.list = {
   bat      = { name = "Чумной доктор",   zone = "fan", status = "blind", bonus = -1, leaves = "fog" },
   thief    = { name = "Гном-карманник", zone = "front", steal = true, late = true, leaves = "trap" },
   -- Грибные пещеры
-  slime    = { name = "Гнойный слизень", zone = "front", status = "poison", leaves = "puddle" },
+  slime    = { name = "Гнойный слизень", zone = "front", status = "poison", bonus = -1, leaves = "puddle" },
   spider   = { name = "Слизняк",         zone = "passive", status = "poison", bonus = 1 },
   shroom   = { name = "Тыквоголовый",         zone = "fan", leaves = "spores" },
   goblin   = { name = "Гоблин-налётчик", zone = "front", leaves = "trap" },

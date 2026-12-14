@@ -80,9 +80,9 @@ test("sets activate at 2 and 4 items", function()
   local s = G.new({ seed = 2 })
   s.items = {}
   eq(G.mod(s, "bladeBonus"), 0)
-  G.addItem(s, "throwing_knife"); G.addItem(s, "flint")
+  G.addItem(s, "throwing_knife"); G.addItem(s, "hunter_bow")
   eq(G.mod(s, "bladeBonus"), 1, "2-piece")
-  G.addItem(s, "hungry_blade"); G.addItem(s, "hunter_bow")
+  G.addItem(s, "hungry_blade"); G.addItem(s, "frost_amulet")
   eq(G.mod(s, "bladeRepeat"), 1, "4-piece")
 end)
 

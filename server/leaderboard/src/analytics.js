@@ -30,11 +30,12 @@ export async function handleEvent(req, env, verifyTelegram) {
   } else if (b.kind === "run") {
     const items = String(b.items || "").split(",").filter((x) => /^[a-z_0-9]{1,32}:[0-9]{1,3}$/.test(x)).slice(0, 80);
     const won = b.won ? 1 : 0;
-    q.push(db.prepare("INSERT INTO runs (pid, sid, day, at, hero, power, mode, asc_, floor, won, abandoned, cause, turns, play_s, score, kills, items, novice) " +
-      "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)").bind(
+    q.push(db.prepare("INSERT INTO runs (pid, sid, day, at, hero, power, mode, asc_, floor, won, abandoned, cause, turns, play_s, score, kills, items, novice, tower, diff) " +
+      "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)").bind(
       pid, sid, today, now, str(b.hero, 24), str(b.power, 24), b.mode === "endless" ? "endless" : "tower", int(b.asc, 0, 8),
       int(b.floor, 1, 1000), won, b.abandoned ? 1 : 0, str(b.cause, 32), int(b.turns, 0, 100000), int(b.play, 0, 86400),
-      int(b.score, 0, 1e6), int(b.kills, 0, 100000), items.join(","), b.novice ? 1 : 0));
+      int(b.score, 0, 1e6), int(b.kills, 0, 100000), items.join(","), b.novice ? 1 : 0,
+      str(b.tower, 24), int(b.diff, 1, 3)));
     if (sid) q.push(db.prepare("UPDATE sessions SET runs=runs+1 WHERE sid=?1").bind(sid));
     for (const it of items) {
       const id = it.split(":")[0];
@@ -58,7 +59,7 @@ export async function handleStats(env, days = 30) {
   const db = env.DB, now = Date.now(), from = day(now - days * DAY);
   const all = async (sql, ...p) => (await db.prepare(sql).bind(...p).all()).results;
   const one = async (sql, ...p) => await db.prepare(sql).bind(...p).first();
-  const [totals, dau, newp, ret, sess, funnel, floors, causes, heroes, items, platforms, modes, playtime] = await Promise.all([
+  const [totals, dau, newp, ret, sess, funnel, floors, causes, heroes, items, platforms, modes, levels, playtime] = await Promise.all([
     one("SELECT (SELECT COUNT(*) FROM players) AS players, (SELECT COUNT(*) FROM runs) AS runs, " +
       "(SELECT COUNT(*) FROM players WHERE last_day=?1) AS today, (SELECT COUNT(*) FROM players WHERE tg=1) AS tg", day(now)),
     all("SELECT day, COUNT(*) AS n FROM activity WHERE day>=?1 GROUP BY day ORDER BY day", from),
@@ -80,8 +81,9 @@ export async function handleStats(env, days = 30) {
     all("SELECT item, offered, taken, runs_with, wins_with FROM item_stats ORDER BY runs_with DESC"),
     all("SELECT platform, COUNT(*) AS n FROM players GROUP BY platform ORDER BY n DESC"),
     all("SELECT mode, asc_, COUNT(*) AS n, SUM(won) AS won FROM runs WHERE day>=?1 GROUP BY mode, asc_ ORDER BY mode, asc_", from),
+    all("SELECT tower, diff, COUNT(*) AS n, SUM(won) AS won, AVG(floor) AS floor FROM runs WHERE day>=?1 AND tower<>'' GROUP BY tower, diff ORDER BY tower, diff", from),
     all("SELECT day, SUM(play_s) AS play, COUNT(*) AS runs FROM runs WHERE day>=?1 GROUP BY day ORDER BY day", from),
   ]);
   const newIn = (await one("SELECT COUNT(*) AS n FROM players WHERE first_day>=?1", from)).n;
-  return { at: now, days, totals, newIn, dau, newp, ret, sess, funnel, floors, causes, heroes, items, platforms, modes, playtime };
+  return { at: now, days, totals, newIn, dau, newp, ret, sess, funnel, floors, causes, heroes, items, platforms, modes, levels, playtime };
 }

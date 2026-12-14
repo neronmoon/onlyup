@@ -172,7 +172,7 @@ H.powers.temper = { name = "Закалка", cost = 3, tip = "Простая б�
   apply = function(s, G) G.addArmor(s, 4, "power") return true end }
 
 H.list = {
-  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 20, armor = 2, maxMana = 10,
+  wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 22, armor = 2, maxMana = 10,
     items = { "apple" }, powers = { "spark", "whirl", "stance" } },
   poisoner = { name = "Отравительница", about = "Играет с ядом: пока на ней яд, атакующие монстры слабеют. Рискованнее, но сильнее в долгом забеге.", hp = 14, armor = 2, maxMana = 10,
     items = { "acid_blood" }, powers = { "miasma", "drink_venom", "spark" } },
@@ -181,12 +181,12 @@ H.list = {
   rogue = { name = "Воровка", about = "Живёт с золота: богатеет на монстрах и прячется от ударов. Брони мало, рассчитывает на Скрытность.", hp = 15, armor = 1, maxMana = 10,
     items = { "lucky_coin", "soft_boots" }, powers = { "shadow_step", "pickpocket", "whirl" } },
   paladin = { name = "Паладин", about = "Крепкий и медленный: много брони и лечение. Хорош для тех, кто любит идти напролом.", hp = 21, armor = 3, maxMana = 10,
-    items = { "rivets", "bandage" }, powers = { "prayer", "holy_shield", "smite" } },
+    items = { "iron_ring", "bandage" }, powers = { "prayer", "holy_shield", "smite" } },
   pyromancer = { name = "Пиромантка", about = "Сжигает монстров умениями, но хрупкая. Мана решает всё.", hp = 16, armor = 1, maxMana = 10,
     items = { "mana_shard", "candle" }, powers = { "fireball", "inferno", "spark" } },
   executioner = { name = "Палач", about = "Много здоровья и мало брони. Казнит сильных монстров и рычит на ближних.", hp = 26, armor = 0, maxMana = 10,
     items = { "thick_skin", "blood_trophy" }, powers = { "execute", "roar", "stance" } },
-  archer = { name = "Лучник", about = "Видит дальше и стреляет первым: снимает монстров, пока они не подошли. Хрупкий вблизи.", hp = 18, armor = 2, maxMana = 10,
+  archer = { name = "Лучник", about = "Видит дальше и стреляет первым: снимает монстров, пока они не подошли. Хрупкий вблизи.", hp = 15, armor = 2, maxMana = 10,
     items = { "crystal_ball", "throwing_knife", "mana_shard" }, powers = { "aimed_shot", "volley", "whirl" } },
   cleric = { name = "Жрец", about = "Лечит себя и снимает яд и бессилие. Мелкие монстры исчезают от его молитвы.", hp = 20, armor = 2, maxMana = 10,
     items = { "herbs", "antidote_root" }, powers = { "cleanse", "consecrate", "holy_shield" } },
@@ -194,7 +194,7 @@ H.list = {
     items = { "coin_purse", "piggy", "lucky_coin" }, powers = { "bribe", "guard_pay", "pickpocket" } },
   warlock = { name = "Чернокнижник", about = "Платит здоровьем за силу: дешёвые и мощные умения, но каждое ранит его самого.", hp = 19, armor = 2, maxMana = 10,
     items = { "sin_ledger", "flask_belt" }, powers = { "blood_bolt", "hex", "spark" } },
-  smith = { name = "Кузнец", about = "Куёт клинки прямо на поле и обрастает бронёй. Медленный, но надёжный.", hp = 19, armor = 3, maxMana = 10,
+  smith = { name = "Кузнец", about = "Куёт клинки прямо на поле и обрастает бронёй. Медленный, но надёжный.", hp = 16, armor = 3, maxMana = 10,
     items = { "flint", "whetstone" }, powers = { "forge", "temper", "stance" } },
 }
 
