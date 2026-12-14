@@ -7,10 +7,10 @@
 local R = {}
 
 R.items = {
-  { id = "chair_wood", name = "Деревянный стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
-  { id = "chair_red", name = "Красный стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
-  { id = "chair_blue", name = "Синий стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
-  { id = "chair_white", name = "Белый стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
+  { id = "chair_wood", name = "Деревянный стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon", back = true },
+  { id = "chair_red", name = "Красный стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon", back = true, backSwap = true },
+  { id = "chair_blue", name = "Синий стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon", back = true, backSwap = true },
+  { id = "chair_white", name = "Белый стул", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon", back = true },
   { id = "table_wood", name = "Деревянный стол", kind = "floor", w = 2, d = 2, rarity = "common", src = "dungeon", surface = 26 },
   { id = "table_glass", name = "Стеклянный стол", kind = "floor", w = 2, d = 2, rarity = "rare", src = "dungeon", surface = 26 },
   { id = "coffee_table", name = "Журнальный столик", kind = "floor", w = 2, d = 2, rarity = "common", src = "dungeon", surface = 16 },
@@ -21,20 +21,20 @@ R.items = {
   { id = "drawer", name = "Синий шкаф", kind = "floor", w = 2, d = 1, rarity = "common", src = "dungeon", surface = 30 },
   { id = "bookshelf", name = "Книжный шкаф", kind = "floor", w = 2, d = 1, rarity = "rare", src = "dungeon" },
   { id = "closet", name = "Платяной шкаф", kind = "floor", w = 2, d = 1, rarity = "rare", src = "dungeon" },
-  { id = "lamp_floor", name = "Торшер", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
+  { id = "lamp_floor", name = "Торшер", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon", back = true },
   { id = "lamp_small", name = "Настольная лампа", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon", oneSide = true },
   { id = "plant_big", name = "Фикус", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
   { id = "plant_tall", name = "Пальма в горшке", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
   { id = "cactus", name = "Кактус", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon" },
   { id = "tv", name = "Телевизор", kind = "small", w = 1, d = 1, rarity = "rare", src = "dungeon" },
   { id = "tv_stand", name = "Тумба под телевизор", kind = "floor", w = 2, d = 1, rarity = "common", src = "dungeon", surface = 14 },
-  { id = "laptop", name = "Ноутбук", kind = "small", w = 1, d = 1, rarity = "rare", src = "dungeon" },
+  { id = "laptop", name = "Ноутбук", kind = "small", w = 1, d = 1, rarity = "rare", src = "dungeon", back = true },
   { id = "books", name = "Стопка книг", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon" },
   { id = "coffee", name = "Чашка кофе", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon" },
-  { id = "teddy", name = "Плюшевый медведь", kind = "small", w = 1, d = 1, rarity = "rare", src = "dungeon" },
+  { id = "teddy", name = "Плюшевый медведь", kind = "small", w = 1, d = 1, rarity = "rare", src = "dungeon", back = true },
   { id = "cat_sit", name = "Кот", kind = "floor", w = 1, d = 1, rarity = "gold", src = "dungeon" },
   { id = "cat_sleep", name = "Спящий кот", kind = "floor", w = 1, d = 1, rarity = "gold", src = "dungeon" },
-  { id = "cat_tower", name = "Когтеточка", kind = "floor", w = 1, d = 1, rarity = "rare", src = "dungeon" },
+  { id = "cat_tower", name = "Когтеточка", kind = "floor", w = 1, d = 1, rarity = "rare", src = "dungeon", back = true },
   { id = "roomba", name = "Робот-пылесос", kind = "floor", w = 1, d = 1, rarity = "gold", src = "dungeon" },
   { id = "cushion", name = "Подушка для сидения", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
   { id = "box", name = "Коробка", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
@@ -77,7 +77,7 @@ R.items = {
   { id = "ny_futon", name = "Футон", kind = "floor", w = 2, d = 3, rarity = "rare", src = "ny_forest" },
   { id = "ny_table_wood", name = "Круглый деревянный стол", kind = "floor", w = 2, d = 2, rarity = "common", src = "ny_forest", surface = 14 },
   { id = "cat_lie", name = "Кот на боку", kind = "floor", w = 1, d = 1, rarity = "gold", src = "ny_forest" },
-  { id = "slippers_red", name = "Красные тапочки", kind = "small", w = 1, d = 1, rarity = "common", src = "ny_forest" },
+  { id = "slippers_red", name = "Красные тапочки", kind = "small", w = 1, d = 1, rarity = "common", src = "ny_forest", back = true },
   { id = "ny_blanket_navy", name = "Синий плед", kind = "floor", w = 1, d = 1, rarity = "common", src = "ny_caves" },
   { id = "ny_heater_off", name = "Холодный обогреватель", kind = "floor", w = 1, d = 1, rarity = "common", src = "ny_caves", retired = true },
   { id = "ny_lamp", name = "Ночник", kind = "small", w = 1, d = 1, rarity = "common", src = "ny_caves" },
@@ -85,28 +85,51 @@ R.items = {
   { id = "bed_grey", name = "Серая кровать", kind = "floor", w = 3, d = 3, rarity = "rare", src = "ny_caves" },
   { id = "mirror_modern", name = "Зеркало в раме", kind = "wall", w = 1, d = 1, rarity = "common", src = "ny_caves" },
   { id = "aircon", name = "Кондиционер", kind = "wall", w = 1, d = 1, rarity = "rare", src = "ny_caves" },
-  { id = "slippers_white", name = "Белые тапочки", kind = "small", w = 1, d = 1, rarity = "common", src = "ny_caves" },
+  { id = "slippers_white", name = "Белые тапочки", kind = "small", w = 1, d = 1, rarity = "common", src = "ny_caves", back = true },
   { id = "cat_tv", name = "Кот в колпаке", kind = "floor", w = 1, d = 1, rarity = "gold", src = "ny_caves" },
   { id = "ny_box_blue_small", name = "Маленький синий подарок", kind = "small", w = 1, d = 1, rarity = "common", src = "ny_workshop" },
-  { id = "ny_laptop", name = "Белый ноутбук", kind = "small", w = 1, d = 1, rarity = "rare", src = "ny_workshop" },
   { id = "ny_wall_star", name = "Подвесной фонарик", kind = "wall", w = 1, d = 1, rarity = "common", src = "ny_workshop" },
-  { id = "teddy_back", name = "Мишка спиной", kind = "small", w = 1, d = 1, rarity = "common", src = "ny_workshop", retired = true },
   { id = "amazon_box", name = "Посылка", kind = "floor", w = 1, d = 1, rarity = "common", src = "ny_workshop" },
-  { id = "cat_roomba", name = "Кот на пылесосе", kind = "floor", w = 1, d = 1, rarity = "gold", src = "ny_workshop" },
+  { id = "cat_roomba", name = "Кот на пылесосе", kind = "floor", w = 1, d = 1, rarity = "gold", src = "ny_workshop", back = true },
   { id = "bed_red", name = "Красная кровать", kind = "floor", w = 3, d = 3, rarity = "rare", src = "dungeon" },
   { id = "bed_single_red", name = "Узкая красная кровать", kind = "floor", w = 2, d = 3, rarity = "common", src = "dungeon" },
-  { id = "chair_red_top", name = "Красный стул с подушкой", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon" },
   { id = "closet_blue", name = "Синий шкаф с полками", kind = "floor", w = 2, d = 1, rarity = "rare", src = "dungeon" },
   { id = "shelf_blue", name = "Синяя этажерка", kind = "floor", w = 2, d = 1, rarity = "common", src = "dungeon" },
   { id = "bedside_big", name = "Большая тумба", kind = "floor", w = 1, d = 1, rarity = "common", src = "dungeon", surface = 22 },
   { id = "tv_big", name = "Большой телевизор", kind = "wall", w = 1, d = 1, rarity = "gold", src = "dungeon" },
   { id = "books_shelf", name = "Книги с подставкой", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon" },
-  { id = "slippers_blue", name = "Синие тапочки", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon" },
+  { id = "slippers_blue", name = "Синие тапочки", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon", back = true },
   { id = "door_wood", name = "Деревянная дверь", kind = "wall", w = 1, d = 1, rarity = "rare", src = "dungeon" },
 }
 -- retired: вещь больше не падает (дубль другой вещи или без картинки); у кого уже есть — остаётся
 R.byId = {}
 for i, it in ipairs(R.items) do it.idx = i; R.byId[it.id] = it end
+
+-- сколько поворотов у вещи: спиной (back) — 4, двусторонняя — 2, одна сторона — 1
+function R.rots(it)
+  if it.oneSide or it.kind == "wall" or it.kind == "garland" then return 1 end
+  return it.back and 4 or 2
+end
+
+-- бывшие отдельные вещи «вид сзади» — теперь та же вещь, повёрнутая спиной
+R.ALIAS = { teddy_back = "teddy", chair_red_top = "chair_red", ny_laptop = "laptop" }
+
+-- перенос старых id в профиле: коллекция, добыча, расставленные вещи
+function R.migrate(p)
+  for old, new in pairs(R.ALIAS) do
+    if p.decor and p.decor[old] then
+      p.decor[new] = (p.decor[new] or 0) + p.decor[old]; p.decor[old] = nil
+    end
+    if p.drops and p.drops[old] then
+      p.drops[new] = p.drops[new] or {}
+      for _, o in ipairs(p.drops[old]) do table.insert(p.drops[new], o) end
+      p.drops[old] = nil
+    end
+    for _, q in ipairs((p.room and p.room.placed) or {}) do
+      if q.id == old then q.id = new; q.rot = ((q.rot or 0) % 2) + 2 end
+    end
+  end
+end
 
 -- откуда падают вещи: уровни Подземелья делят общий пул
 function R.poolOf(tower)
@@ -196,8 +219,9 @@ function R.placedCount(room, id)
 end
 
 -- клетки, занятые вещью на полу (с учётом поворота)
+-- rot: 0 — лицом влево, 1 — вправо, 2 — спиной (от «влево»), 3 — спиной (от «вправо»); у вещей без back только 0/1
 function R.footprint(it, rot)
-  if rot == 1 then return it.d, it.w end
+  if (rot or 0) % 2 == 1 then return it.d, it.w end
   return it.w, it.d
 end
 
@@ -301,9 +325,10 @@ function R.decode(s)
   if f[1] ~= "v1" then return nil end
   local room = { size = math.max(1, math.min(#R.SIZES, tonumber(f[2]) or 1)), floor = R.FLOOR_BY[f[3]] and f[3] or "oak",
     wall = R.WALL_BY[f[4]] and f[4] or "grey", light = math.max(1, math.min(#R.LIGHTS, tonumber(f[5]) or 1)), own = {}, placed = {} }
-  for k in (f[6] or ""):gmatch("[%w_]+") do room.own[k] = true end
+  for k in (f[6] or ""):gmatch("[%w_]+") do room.own[R.ALIAS[k] or k] = true end
   for e in (f[7] or ""):gmatch("[^;]+") do
     local id, x, y, rot, wall, rest = e:match("^([%w_]+):(%-?%d+):(%-?%d+):(%d):(%d?)(.*)$")
+    if id and R.ALIAS[id] then id = R.ALIAS[id]; rot = tostring((tonumber(rot) % 2) + 2) end
     if id and R.byId[id] then
       local p = { id = id, x = tonumber(x), y = tonumber(y), rot = tonumber(rot), wall = tonumber(wall) }
       local l, d, day, fl = (rest or ""):match("^:([%w_]*):(%d*):(%d*):(%d*)$")
@@ -365,7 +390,7 @@ function R.demoRoom(seed)
     tries = tries + 1
     local it = R.items[rng(#R.items)]
     while it.retired do it = R.items[rng(#R.items)] end
-    local p = { id = it.id, x = rng(8) - 1, y = rng(8) - 1, rot = rng(2) - 1 }
+    local p = { id = it.id, x = rng(8) - 1, y = rng(8) - 1, rot = rng(R.rots(it)) - 1 }
     if it.kind == "wall" then p.wall = rng(2); p.y = p.wall end
     if R.canPlace(room, it, p.x, p.wall or p.y, p.rot) then
       if it.kind == "wall" then p.y = 0 end

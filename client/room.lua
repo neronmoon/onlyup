@@ -30,9 +30,14 @@ end
 
 local function spriteOf(it, rot, wallSide)
   local side = "_l"
+  -- спиной: rot 2 — разворот вида 0, rot 3 — разворот вида 1 (у некоторых вещей пак подписал стороны наоборот)
+  if rot == 2 or rot == 3 then
+    local b = ((rot == 2) ~= (it.backSwap == true)) and "_br" or "_bl"
+    if quads[it.id .. b] then return quads[it.id .. b] end
+  end
   -- спрайты пака «left» нарисованы для правой стены, «right» — для левой
   if wallSide then side = (wallSide == 1) and "_r" or "_l"
-  elseif rot == 1 then side = "_r" end
+  elseif rot % 2 == 1 then side = "_r" end
   return quads[it.id .. side] or quads[it.id .. "_l"]
 end
 
@@ -702,7 +707,7 @@ function RM.pressed(x, y)
   if inR(x, y, RM.rotRect) and RM.sel then
     local p = RM.sel
     local it = R.byId[p.id]
-    local nr = 1 - (p.rot or 0)
+    local nr = ((p.rot or 0) + 1) % R.rots(it)
     if R.canPlace(myRoom(), it, p.x, p.y, nr, p) then
       local riders = R.riders(myRoom(), p)
       p.rot = nr

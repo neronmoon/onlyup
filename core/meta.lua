@@ -208,6 +208,7 @@ function M.migrate(p)
   p.decor = p.decor or {}
   p.trophies = p.trophies or {}
   p.room = p.room or Room.newRoom()
+  Room.migrate(p)
   p.t = p.t or 0
   if not p.towers.tower then
     -- Восхождение k открыто победой на k-1: Героическая (4) — после победы на обычной,
