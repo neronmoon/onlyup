@@ -20,7 +20,7 @@ c = we.width // 2
 # свой арт в стиле 0x72 (assets/own, tools/own_art.py): паковые версии выбивались по стилю и плотности пикселя
 OWN = os.path.join(sys.argv[4], 'assets/own')
 def own(name):
-    fs = sorted(f for f in os.listdir(OWN) if f.startswith(name + '_') and f[len(name) + 1:-4].isdigit())
+    fs = sorted((f for f in os.listdir(OWN) if f.startswith(name + '_') and f[len(name) + 1:-4].isdigit()), key=lambda f: int(f[len(name) + 1:-4]))
     add(name, [Image.open(os.path.join(OWN, f)).convert('RGBA') for f in fs])
 for name in ('ny_snowkid', 'ny_elf', 'ny_present', 'ny_popsicle', 'ny_ginger', 'ny_slime', 'ny_krampling', 'ny_snowball', 'ak_gift', 'ak_tree'):
     own(name)
