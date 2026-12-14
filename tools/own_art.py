@@ -398,7 +398,7 @@ RIG['ny_snowball'] = holds(f, [(0,2),(1,1),(2,2),(3,1),(4,2),(0,1),(5,1),(6,1),(
 # --- Снеговик с метлой: метёт пол — метла шуршит влево-вправо, тело наклоняется за ней, цилиндр клонится в обратную сторону ---
 SK_HEAD = part("""
 .wwwws
-owwwos
+wowwos
 wwOOOs
 .wwss.
 """)
@@ -549,7 +549,7 @@ RIG['ny_ginger'] = holds(f, [(0,1),(1,1),(2,1),(3,1),(4,1),(1,1),(2,1),(3,1),(4,
 # --- Слизень в колпаке: желе дрожит, сжимается, прыгает — колпак слетает с макушки и шлёпается обратно ---
 SL_BODY = {'n': part("..wwwwwwwww..\n.lllllllllll.\nllwlllllllllL\nllollllolllLL\nlllllllllllLL\nllllooollllLL\nlllllllllllLL\n.lLLLLLLLLLL."),
            'w': part("..wwwwwwwwwww..\n.lllllllllllll.\nllwlllolllllollL\nllllllllllllllL\nlllllooolllllLL\n.lLLLLLLLLLLLL."),
-           't': part("..wwwwwww..\n.lllllllll.\nllwllllllL.\nllolllollL.\nlllllllllL.\nllllolllLL.\nlllllllllL.\nlllllllllL.\n.lLLLLLLL..")}
+           't': part("..wwwwwww..\n.lllllllll.\nllwllllllL.\nlllolllolL.\nlllllllllL.\nlllllolllL.\nlllllllllL.\nlllllllllL.\n.lLLLLLLL..")}
 SL_HAT = {'up': part("....rr.\n..rrrRw\n.rrrRR.\nrrrrRR."), 'flat': part(".......\n...rrRw\n.rrrrRR\nrrrrRRR"), 'tip': part(".....rw\n..rrrR.\n.rrrRR.\nrrrrRR.")}
 def sl(body='n', by=0, hat='up', hgap=0, hx=0):
   b = SL_BODY[body]
@@ -589,6 +589,86 @@ f = [kr(),                                         # 0
      kr(by=-1, hy=-1, head='boo', cl='up', legs='b', tail='r'),    # 7 держит
      kr(hy=0, legs='a', tail='l')]                 # 8
 RIG['ny_krampling'] = holds(f, [(0,1),(1,1),(2,1),(3,1),(4,1),(1,1),(2,1),(5,1),(6,1),(7,2),(8,1)])
+
+
+# ===== Покой как у монстров пака 0x72 (разобран торговец dwarf_f, чёрт, орк-шаман): 4 ровных кадра,
+# верх тела оседает на 1–2 px как единое целое (ноги стоят, тело их перекрывает, низ раздаётся вширь — объём сохраняется),
+# на 4-м кадре пружинит обратно, а кончик шапки/волос перегибается в другую сторону. Амплитуды 1–2 px, без прыжков.
+def sqz(rows, n):
+  if n <= 0: return list(rows)
+  r = list(rows); mid = len(r) // 2
+  for _ in range(n): del r[mid]
+  out = []
+  for j, row in enumerate(r):
+    if j >= mid - 1:
+      s = row.rstrip('.'); l = len(row) - len(row.lstrip('.'))
+      if s.strip('.'):
+        a, b = row[l], s[-1]
+        row = ('.' * len(row) + row[l:len(s)])  # placeholder
+        row = list('.' * (len(rows[0]) + 2))
+        core = s[l:]
+        st = max(0, l - n + 1)
+        seg = a * n + core + b * n
+        row[st:st + len(seg)] = list(seg)
+        row = ''.join(row)[:len(rows[0]) + 2]
+      else: row = row + '..'
+    else: row = '.' + row + '.'
+    out.append(row)
+  return out
+RIG4 = {}
+# Снеговичок: оседает, ветки опаздывают и на пружине взлетают
+def sb4(s, l, r):
+  b = sqz(SB_BODY, s); X = 4 - (1 if s else 0); Y = 9 + s
+  W = len(b[0])
+  return compose(22, 18, [(b, X, Y), (SB_HEAD, 7, 4 + s), (SB_L[l], 1, 9 + s), (SB_R[r], 16 + 0, 9 + s)])
+RIG4['ny_snowball'] = [sb4(0, 'mid', 'mid'), sb4(1, 'mid', 'mid'), sb4(1, 'down', 'down'), sb4(0, 'up', 'up')]
+# Снеговик с метлой: оседает, цилиндр перегибается, метла подпрыгивает в руке
+SK_HAT['bl'] = part("kk...\n.kkK.\n.RRR.\nkkkkK"); SK_HAT['br'] = part("...kk\n.kkK.\n.RRR.\nkkkkK")
+def sk4(s, hat, bry):
+  b = sqz(SK_BODY, s); X = 3 - (1 if s else 0); Y = 9 + s
+  return compose(22, 19, [(b, X, Y), (SK_HEAD, 6, 5 + s), (SK_HAT[hat], 6, 1 + s), (SK_BROOM['up'], 14, 4 + s + bry), (SK_ARM, 13, 12 + s)])
+RIG4['ny_snowkid'] = [sk4(0, 'up', 0), sk4(1, 'up', 0), sk4(1, 'bl', 1), sk4(0, 'br', -1)]
+# Эльф: ноги стоят, верх оседает, колпак хлещет, топор вскидывается на пружине
+EL_HAT['tipL'] = part("ww....\n.rr...\n..rrr.\n.rrrrR\nrrrrRR")
+def el4(s, hat, ay):
+  X, Y = 3, 9
+  return compose(22, 17, [(EL_LEGS['st'], X, Y + 4), (EL_BODY, X, Y + s), (EL_HEAD, X, Y - 5 + s), (EL_HAT[hat], X + 1, Y - 10 + s),
+                          (EL_AXE['hold'], X + 9, Y - 1 + s + ay), (part('t'), X + 9, Y + 3 + s)])
+RIG4['ny_elf'] = [el4(0, 'up', 0), el4(1, 'up', 0), el4(2, 'down', 1), el4(0, 'tipL', -1)]
+# Мимик: коробка оседает и раздаётся, крышка приоткрывается на пружине — видны зубы
+def pr4(s, lid, mouth, bow):
+  box = sqz(PR_BOX, s); X = 2 - (1 if s else 0); Y = 12 + s
+  m = PR_MOUTH[mouth]; top = Y - 1 - len(m)
+  return compose(20, 20, [(box, X, Y), (PR_BOT_TEETH, 2, Y - 1), (m, 2, top), (PR_TOP_TEETH, 2, top - 1 - lid), (PR_LID, 2, top - 3 - lid), (PR_BOW[bow], 6, top - 6 - lid)])
+RIG4['ny_present'] = [pr4(0, 0, 'shut', 'a'), pr4(0, 0, 'shut', 'b'), pr4(0, 1, 'shut', 'b'), pr4(0, 2, 'tongue', 'a')]
+# Чародей: мантия оседает на подоле, колпак перегибается, искры кружат вокруг кристалла
+def wz4(s, hat, sp, glow):
+  X, Y = 3, 10
+  parts = [(sqz(WZ_ROBE, 0), X, Y + s), (WZ_HEM['a' if s < 2 else 'b'], X + 1, Y + 4), (WZ_FACE, X + 1, Y - 4 + s), (WZ_HAT[hat], X, Y - 10 + s), (WZ_STAFF, X + 10, Y - 3 + s)]
+  if glow: parts.append((part("w"), X + 11, Y - 2 + s))
+  for dx, dy in WZ_SPARK[sp]:
+    if sp: parts.append((part("w"), X + 11 + dx, Y - 3 + dy))
+  return compose(20, 22, parts)
+RIG4['ny_popsicle'] = [wz4(0, 'up', 1, False), wz4(1, 'up', 2, False), wz4(2, 'lag', 3, True), wz4(0, 'flop', 1, True)]
+# Пряник: ноги стоят, верх оседает, руки опаздывают и взмахивают на пружине
+def gb4(s, al, ar, legs='pass'):
+  X, Y = 5, 11
+  return compose(17, 19, [(GB_LEGS[legs], X, Y + 4), (GB_BODY, X, Y + s), (GB_HEAD, X, Y - 6 + s), (GB_ARM_L[al], X - 4, Y - 1 + s), (GB_ARM_R[ar], X + 7, Y - 1 + s)])
+RIG4['ny_ginger'] = [gb4(0, 'mid', 'mid'), gb4(1, 'mid', 'mid'), gb4(2, 'down', 'down'), gb4(0, 'up', 'up')]
+# Слизень: растекается, на пружине вытягивается, колпак перегибается и подскакивает
+def sl4(body, hat, hgap=0):
+  b = SL_BODY[body]; W = len(b[0]); X = (19 - W) // 2; Y = 18 - len(b)
+  return compose(19, 20, [(b, X, Y), (SL_HAT[hat], X + W // 2 - 3, Y - 4 - hgap)])
+SL_BODY['s'] = sqz(SL_BODY['n'], 1)
+RIG4['ny_slime'] = [sl4('n', 'up'), sl4('s', 'up'), sl4('w', 'flat'), sl4('t', 'tip', 1)]
+# Чертёнок: ноги стоят, верх оседает, хвост хлещет по кругу, когти вскидываются, глаза вспыхивают
+def kr4(s, tail, cl, head='n'):
+  X, Y = 4, 11
+  return compose(20, 18, [(KR_TAIL[tail], X + 9, Y + 1 + s), (KR_LEGS['a'], X, Y + 4), (KR_BODY, X, Y + s), (KR_HEAD[head], X, Y - 8 + s),
+                           (KR_CLAW_L[cl], X - 1, Y + s), (KR_CLAW_R[cl], X + 9, Y + s)])
+KR_HEAD['flash'] = [r.replace('yr', 'rr') for r in KR_HEAD['n']]
+RIG4['ny_krampling'] = [kr4(0, 'm', 'dn'), kr4(1, 'r', 'dn'), kr4(2, 'l', 'dn', 'flash'), kr4(0, 'up', 'up')]
+RIG.update(RIG4)
 
 def crop_frames(frames):
   ims = [render(fr) for fr in frames]
