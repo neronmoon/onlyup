@@ -344,9 +344,263 @@ A['ny_krampling'] = seq([
   F(CLAW(-1), TONGUE(-1)),
 ], [(0,2),(1,1),(2,1),(3,1),(4,1),(5,1),(6,1),(0,2)])
 
+# ===== Скелетная анимация: каждый монстр собран из частей (голова, шапка, руки, оружие...), у частей есть
+# нарисованные варианты (шапка прямо / наклонена, рука вверх / вниз) — никаких сдвигов строк, отсюда нет «рваных» шапок.
+# У каждого монстра свой характер движения; удержания кадров неравные (pixel-motion: timing, secondary).
+def part(txt): return [r for r in txt.strip('\n').split('\n')]
+def compose(W, H, parts):
+  c = [['.'] * W for _ in range(H)]
+  for g, x, y in parts:
+    for j, r in enumerate(g):
+      for i, ch in enumerate(r):
+        if ch != '.' and 0 <= x + i < W and 0 <= y + j < H: c[y + j][x + i] = ch
+  return [''.join(r) for r in c]
+def holds(frames, hs):
+  out = []
+  for i, h in hs: out += [frames[i]] * h
+  return out
+RIG = {}
+
+# --- Снеговичок: «неваляшка» — тело качается, голова отстаёт и перекатывается, ветки болтаются, потом подскок ---
+SB_HEAD = part("""
+.wwww.
+wwwwss
+wowoss
+wwOOOs
+.wwss.
+""")
+SB_BODY = part("""
+...rrrrRR...
+..wwwwrRsss.
+.wwwwwwwwsss
+.wwwwkwwwsss
+.wwwwwwwwsss
+.wwwwkwwwsss
+..swwwwwwsS.
+...sSsssSS..
+""")
+SB_L = {'up': part("x..\n.x.\n..x\n...\n..."), 'mid': part("...\n...\nxxx\n...\n..."), 'down': part("...\n...\n..x\n.x.\nx..")}
+SB_R = {'up': part("..x\n.x.\nx..\n...\n..."), 'mid': part("...\n...\nxxx\n...\n..."), 'down': part("...\n...\nx..\n.x.\n..x")}
+def sb(bx=0, by=0, hx=0, hy=0, l='mid', r='mid'):
+  X, Y = 4 + bx, 9 + by
+  return compose(20, 18, [(SB_BODY, X, Y), (SB_HEAD, X + 3 + hx, Y - 5 + hy), (SB_L[l], X - 3, Y), (SB_R[r], X + 12, Y)])
+f = [sb(),                                   # 0 покой
+     sb(bx=-1, l='down', r='up'),            # 1 качнулся влево, голова ещё на месте
+     sb(bx=-1, hx=-1, l='down', r='up'),     # 2 голова догнала
+     sb(bx=1, hx=-1, l='up', r='down'),      # 3 тело уже вправо, голова отстаёт
+     sb(bx=1, hx=1, l='up', r='down'),       # 4 голова перекатилась
+     sb(hy=1, l='down', r='down'),           # 5 голова вжалась: подготовка
+     sb(by=-2, hy=1, l='up', r='up'),        # 6 подскок, голова вжата (отстаёт)
+     sb(by=-3, hy=0, l='mid', r='mid'),      # 7 вершина, голова догнала
+     sb(hy=1, l='mid', r='mid')]             # 8 приземлился, голова осела
+RIG['ny_snowball'] = holds(f, [(0,2),(1,1),(2,2),(3,1),(4,2),(0,1),(5,1),(6,1),(7,1),(8,1),(0,1)])
+
+# --- Снеговик с метлой: метёт пол — метла шуршит влево-вправо, тело наклоняется за ней, цилиндр клонится в обратную сторону ---
+SK_HEAD = part("""
+.wwwws
+owwwos
+wwOOOs
+.wwss.
+""")
+SK_HAT = {'up': part(".kkk.\n.kkK.\n.RRR.\nkkkkK"), 'l': part("kkk..\nkkK..\n.RRR.\nkkkkK"), 'r': part("..kkk\n..kkK\n.RRR.\nkkkkK")}
+SK_BODY = part("""
+..rrrrrRR...
+.wwwwrRwss..
+wwwwwwwwwss.
+wwwwkwwwwss.
+wwwwwwwwwss.
+wwwwkwwwwss.
+swwwwwwwssS.
+.SsssssssS..
+""")
+SK_BROOM = {
+ 'up':   part(".X.\nXXX\nXXX\nXXX\n.x.\n.x.\n.x.\n.x.\n.x."),
+ 'swL':  part("x...\n.x..\n.x..\n..x.\n..x.\n..x.\nXXXX\nXXXX\n.XX."),
+ 'swR':  part("x.....\n.x....\n..x...\n...x..\n....x.\n....x.\n...XXX\n..XXXX\n..XXX."),
+}
+SK_ARM = part("x.\n.x")
+def sk(bx=0, by=0, hat='up', hx=0, broom='swL', brx=0, bry=0):
+  X, Y = 3 + bx, 9 + by
+  parts = [(SK_BODY, X, Y), (SK_HEAD, X + 3, Y - 4), (SK_HAT[hat], X + 3 + hx, Y - 8)]
+  bp = {'up': (X + 11, Y - 5), 'swL': (X + 11, Y - 1), 'swR': (X + 11, Y - 1)}[broom]
+  parts += [(SK_BROOM[broom], bp[0] + brx, bp[1] + bry), (SK_ARM, X + 10, Y + 3)]
+  return compose(22, 19, parts)
+f = [sk(broom='swL'),                        # 0
+     sk(bx=1, broom='swR', hat='l'),         # 1 метла вправо, цилиндр отстаёт влево
+     sk(bx=1, broom='swR', hat='up'),        # 2
+     sk(bx=0, broom='swL', hat='r'),         # 3 обратно, цилиндр клонится вправо
+     sk(bx=-1, broom='swL', hat='up'),       # 4
+     sk(by=1, broom='up', bry=1, hat='up'),  # 5 присел, метлу вверх
+     sk(by=-1, broom='up', bry=-2, hat='l'), # 6 метла вверх, привстал
+     sk(by=1, broom='swL', bry=1, hat='r'),  # 7 удар метлой об пол
+     sk(broom='swL', hat='up')]              # 8
+RIG['ny_snowkid'] = holds(f, [(0,2),(1,1),(2,1),(3,1),(4,1),(1,1),(2,1),(3,1),(0,1),(5,2),(6,1),(7,2),(8,1)])
+
+# --- Эльф-берсерк: топчется в боевой стойке, замах над головой, рубит с выпадом, колпак хлещет ---
+EL_HEAD = part("""
+wwwwwwww.
+tttttttt.
+tottottt.
+tttttttT.
+.ttTTttT.
+""")
+EL_HAT = {'up': part("....ww\n...rr.\n..rrrr\n.rrrrR\nrrrrRR"),
+          'back': part("ww....\n.rr...\n.rrrr.\nrrrrR.\nrrrrRR"),
+          'down': part("......\n......\n.rrrr.\nrrrrRr\nrrrrRRw")}
+EL_BODY = part(".GGGGGGG.\ntGGyyGGGt\n.GGGGGGG.\n.LLLLLLL.")
+EL_LEGS = {'st': part(".LL...LL.\n.kk...kk."), 'wide': part("LL.....LL\nkk.....kk"), 'tuck': part("..LL.LL..\n..kk.kk..")}
+EL_AXE = {'hold': part(".c.\nccC\ncCC\n.x.\n.x.\n.x."),
+          'over': part("..c.\n.ccC\nccCC\n.xx.\nx...\n...."),
+          'chop': part("......\n......\nxxxxc.\n...ccC\n...cCC\n......")}
+def el(bx=0, by=0, hat='up', legs='st', axe='hold', hy=0):
+  X, Y = 3 + bx, 9 + by
+  ap = {'hold': (X + 9, Y - 1), 'over': (X + 7, Y - 8), 'chop': (X + 8, Y)}[axe]
+  ly = Y + 4 + (1 if legs == 'tuck' else 0)
+  hand = {'hold': (X + 9, Y + 3), 'over': (X + 7, Y - 3), 'chop': (X + 8, Y + 2)}[axe]
+  parts = [(EL_LEGS[legs], X, ly - (1 if legs == 'tuck' else 0)), (EL_BODY, X, Y), (EL_HEAD, X, Y - 5 + hy), (EL_HAT[hat], X + 1, Y - 10 + hy), (EL_AXE[axe], ap[0], ap[1]), (part('t'), hand[0], hand[1])]
+  return compose(22, 17, parts)
+f = [el(),                                          # 0 стойка
+     el(bx=-1, by=1, legs='wide', hat='up'),        # 1 переступил, присел
+     el(bx=0, by=0, hat='back'),                    # 2 колпак отстал
+     el(bx=1, by=1, legs='wide', hat='up'),         # 3
+     el(by=1, legs='wide', axe='over', hat='down'), # 4 замах над головой, держим
+     el(bx=2, by=-1, legs='tuck', axe='over', hat='back'),  # 5 прыжок вперёд
+     el(bx=3, by=1, legs='wide', axe='chop', hat='back'),   # 6 удар с выпадом
+     el(bx=3, by=1, legs='wide', axe='chop', hat='down'),   # 7 колпак хлестнул вниз
+     el(bx=1, legs='st', hat='up')]                 # 8 вернулся
+RIG['ny_elf'] = holds(f, [(0,1),(1,1),(2,1),(3,1),(2,1),(4,2),(5,1),(6,1),(7,2),(8,1)])
+
+# --- Подарок-мимик: дребезжит, крышка подпрыгивает, потом распахивается — зубы и язык, и захлопывается ---
+PR_BOW = {'a': part(".y..y.\nyYy.yYy\n.yYyYy."), 'b': part("y....y\nyYy.yYy\n.yYyYy.")}
+PR_LID = part("rrrrrrryyrrrrr\nRRRRRRRYYRRRRR")
+PR_TOP_TEETH = part("owowowowowowow")
+PR_MOUTH = {'shut': part("oooooooooooooo"),
+            'open': part("oooooooooooooo\noooooooooooooo\noooooooooooooo"),
+            'tongue': part("oooooooooooooo\noooooppoooooooo\nooooopppoooooo"),
+            'tongue2': part("oooooooooooooo\nooooooooppoooo\noooooooppppooo")}
+PR_BOT_TEETH = part("wowowowowowowo")
+PR_BOX = part("rrrrrrryyrrrrr\nrryorrryyrroyr\nrrrrrrryyrrrrR\nyyyyyyyyyyyyyY\nrrrrrrryyrrrrR\nRRRRRRRYYRRRRR")
+def pr(bx=0, by=0, lid=0, mouth='shut', bow='a', lx=0):
+  X, Y = 2 + bx, 12 + by
+  m = PR_MOUTH[mouth]
+  parts = [(PR_BOX, X, Y), (PR_BOT_TEETH, X, Y - 1)]
+  top = Y - 1 - len(m)
+  parts += [(m, X, top), (PR_TOP_TEETH, X + lx, top - 1 - lid), (PR_LID, X + lx, top - 3 - lid), (PR_BOW[bow], X + 4 + lx, top - 6 - lid)]
+  return compose(18, 20, parts)
+f = [pr(),                                    # 0
+     pr(bx=-1, lid=1, bow='b'),               # 1 дребезг
+     pr(bx=1, bow='a'),                       # 2
+     pr(bx=-1, lid=1, bow='b'),               # 3
+     pr(),                                    # 4
+     pr(by=1),                                # 5 сжался
+     pr(by=-2, lid=3, mouth='open', bow='b', lx=-1),   # 6 распахнулся в прыжке
+     pr(lid=3, mouth='tongue', bow='a', lx=-1),        # 7 язык
+     pr(lid=3, mouth='tongue2', bow='b', lx=-1),       # 8 язык в другую сторону
+     pr(by=1, mouth='shut', bow='b')]                  # 9 ХЛОП
+RIG['ny_present'] = holds(f, [(0,2),(1,1),(2,1),(3,1),(4,2),(5,1),(6,1),(7,1),(8,1),(7,1),(9,1),(0,1)])
+
+# --- Ледяной чародей: парит, край мантии развевается, вокруг кристалла кружат искры, колпак опаздывает за подъёмом ---
+WZ_HAT = {'up': part("...c....\n..cCD...\n..CCD...\n.cCCDD..\ncCCCCDD.\nCCCCCCCDD"),
+          'lag': part(".....c..\n....cCD.\n..cCCD..\n.cCCDD..\ncCCCCDD.\nCCCCCCCDD"),
+          'flop': part("c.......\n.cCD....\n..CCD...\n.cCCDD..\ncCCCCDD.\nCCCCCCCDD")}
+WZ_FACE = part(".tttttt.\n.tottot.\n.wwwwww.\nDwwwwwwD")
+WZ_ROBE = part("CCCwwwwCCt\nCcCCwwCCC.\nCcCCCCCCC.\nCcCCCCCCD.")
+WZ_HEM = {'a': part(".DDDDDDD.."), 'b': part("DDDDDDD..."), 'c': part("..DDDDDDD.")}
+WZ_STAFF = part(".c.\ncCc\n.c.\n.x.\n.x.\n.x.\n.x.\n.x.")
+WZ_SPARK = {0: [(0, 0)], 1: [(-1, -1), (3, 1)], 2: [(3, -2), (-1, 2)], 3: [(1, -3)]}
+def wz(fy=0, hat='up', hem='a', sp=0, glow=False):
+  X, Y = 3, 10 + fy
+  parts = [(WZ_ROBE, X, Y), (WZ_HEM[hem], X + 1, Y + 4), (WZ_FACE, X + 1, Y - 4), (WZ_HAT[hat], X, Y - 10), (WZ_STAFF, X + 10, Y - 3)]
+  if glow: parts.append((part("w"), X + 11, Y - 2))
+  for dx, dy in WZ_SPARK[sp]:
+    if sp: parts.append((part("w"), X + 11 + dx, Y - 3 + dy))
+  return compose(20, 22, parts)
+f = [wz(fy=0, hem='a'),                      # 0 низ
+     wz(fy=-1, hat='lag', hem='b', sp=1),     # 1 поднимается, колпак опаздывает
+     wz(fy=-2, hat='lag', hem='c', sp=2),     # 2
+     wz(fy=-3, hat='up', hem='b', sp=3, glow=True),  # 3 вершина, кристалл вспыхнул
+     wz(fy=-3, hat='up', hem='a', sp=1, glow=True),  # 4
+     wz(fy=-2, hat='flop', hem='c', sp=2),    # 5 опускается, колпак подлетает
+     wz(fy=-1, hat='flop', hem='b', sp=3),    # 6
+     wz(fy=0, hat='up', hem='a', sp=0)]       # 7
+RIG['ny_popsicle'] = holds(f, [(0,2),(1,1),(2,1),(3,2),(4,1),(5,1),(6,1),(7,1)])
+
+# --- Пряничный человечек: пляшет вприсядку — бег на месте, руки навстречу ногам, потом «та-да» с руками вверх ---
+GB_HEAD = part(".nnnn.\nnnnnnN\nnonnoN\nnnnnnN\nnwwwwN\n.nnnN.")
+GB_BODY = part("nnnnnnN\nnnnrnnN\nnnnwnnN\nnnnrnnN")
+GB_ARM_L = {'up': part("nN..\n.nN.\n..nn"), 'mid': part("....\nnnnn\n...."), 'down': part("....\n..nn\nnN..")}
+GB_ARM_R = {'up': part("..nN\n.nN.\nnn.."), 'mid': part("....\nnnnN\n...."), 'down': part("....\nnn..\n..nN")}
+GB_LEGS = {'pass': part(".nn.nn.\n.nN.nN.\n.ww.ww."), 'L': part("nn...nn\nwN...nN\n.....ww"), 'R': part("nn...nn\nnN...wN\nww....."),
+           'jump': part("nn...nN\nww...ww\n.......")}
+def gb(by=0, legs='pass', al='mid', ar='mid', hy=0):
+  X, Y = 5, 11 + by
+  return compose(17, 19, [(GB_LEGS[legs], X, Y + 4), (GB_BODY, X, Y), (GB_HEAD, X, Y - 6 + hy), (GB_ARM_L[al], X - 4, Y - 1), (GB_ARM_R[ar], X + 7, Y - 1)])
+f = [gb(),                                     # 0
+     gb(by=-1, legs='L', al='up', ar='down'),  # 1 шаг левой, правая рука вверх
+     gb(legs='pass', hy=1),                    # 2 голова качнулась
+     gb(by=-1, legs='R', al='down', ar='up'),  # 3 шаг правой
+     gb(legs='pass', hy=1),                    # 4
+     gb(by=1, legs='pass', al='down', ar='down', hy=1),  # 5 присел
+     gb(by=-3, legs='jump', al='up', ar='up', hy=-1),    # 6 прыжок «та-да»
+     gb(by=-3, legs='jump', al='up', ar='up'),           # 7
+     gb(by=1, legs='pass', al='mid', ar='mid', hy=1)]    # 8 приземлился
+RIG['ny_ginger'] = holds(f, [(0,1),(1,1),(2,1),(3,1),(4,1),(1,1),(2,1),(3,1),(4,1),(5,1),(6,1),(7,1),(8,1)])
+
+# --- Слизень в колпаке: желе дрожит, сжимается, прыгает — колпак слетает с макушки и шлёпается обратно ---
+SL_BODY = {'n': part("..wwwwwwwww..\n.lllllllllll.\nllwlllllllllL\nllollllolllLL\nlllllllllllLL\nllllooollllLL\nlllllllllllLL\n.lLLLLLLLLLL."),
+           'w': part("..wwwwwwwwwww..\n.lllllllllllll.\nllwlllolllllollL\nllllllllllllllL\nlllllooolllllLL\n.lLLLLLLLLLLLL."),
+           't': part("..wwwwwww..\n.lllllllll.\nllwllllllL.\nllolllollL.\nlllllllllL.\nllllolllLL.\nlllllllllL.\nlllllllllL.\n.lLLLLLLL..")}
+SL_HAT = {'up': part("....rr.\n..rrrRw\n.rrrRR.\nrrrrRR."), 'flat': part(".......\n...rrRw\n.rrrrRR\nrrrrRRR"), 'tip': part(".....rw\n..rrrR.\n.rrrRR.\nrrrrRR.")}
+def sl(body='n', by=0, hat='up', hgap=0, hx=0):
+  b = SL_BODY[body]
+  W = len(b[0]); X = (19 - W) // 2
+  Y = 18 - len(b) + by
+  return compose(19, 20, [(b, X, Y), (SL_HAT[hat], X + W // 2 - 3 + hx, Y - 4 - hgap)])
+f = [sl('n'),                       # 0
+     sl('w', hat='flat'),           # 1 растёкся
+     sl('n', hat='tip'),            # 2 дрожь
+     sl('w', hat='flat'),           # 3 растёкся сильнее: подготовка
+     sl('t', by=-3, hat='flat'),    # 4 выстрелил вверх, колпак прижат
+     sl('t', by=-4, hat='tip', hgap=2, hx=1),  # 5 вершина: колпак слетел
+     sl('n', by=-1, hat='up', hgap=1),          # 6 падает, колпак догоняет
+     sl('w', hat='flat'),           # 7 шлёп
+     sl('n', hat='tip')]            # 8 дрожь
+RIG['ny_slime'] = holds(f, [(0,2),(1,1),(2,1),(0,1),(3,1),(4,1),(5,2),(6,1),(7,1),(8,1),(0,1)])
+
+# --- Чертёнок Крампуса: крадётся, хвост хлещет, голова отстаёт, затем «БУ!» — когти вверх, язык, глаза вспыхивают ---
+KR_HEAD = {'n': part("h........h\nhh......hh\n.hhkkkkhh.\n..kkkkkkK.\n..kyrkyrK.\n..kkkkkkK.\n...kTTTK..\n...kTooK.."),
+           'boo': part("h........h\nhh......hh\n.hhkkkkhh.\n..kkkkkkK.\n..krrkrrK.\n..kkkkkkK.\n...koooK..\n...koroK..\n....rr....")}
+KR_BODY = part("..kkrkkK..\n.kkkkkkkK.\n..kkkkkK..\n..KkkkkK..")
+KR_CLAW_L = {'dn': part("..\n.h\nh."), 'up': part("h.\nhk\n.k")}
+KR_CLAW_R = {'dn': part("..\nh.\n.h"), 'up': part(".h\nkh\nk.")}
+KR_LEGS = {'a': part("..kk.kK..\n..hh.hh.."), 'b': part(".kk...kK.\n.hh...hh."), 'c': part("...kkkK..\n...hh.hh.")}
+KR_TAIL = {'l': part("k...\n.k..\n..kk"), 'm': part("..k.\n..k.\n..kk"), 'r': part("...k\n..k.\n.kk."), 'up': part("kk..\n..k.\n..kk")}
+def kr(bx=0, by=0, hx=0, hy=0, head='n', cl='dn', legs='a', tail='m'):
+  X, Y = 4 + bx, 11 + by
+  return compose(20, 18, [(KR_TAIL[tail], X + 9, Y + 1), (KR_LEGS[legs], X, Y + 4), (KR_BODY, X, Y), (KR_HEAD[head], X + hx, Y - 8 + hy),
+                           (KR_CLAW_L[cl], X - 1, Y), (KR_CLAW_R[cl], X + 9, Y)])
+f = [kr(),                                         # 0
+     kr(bx=-1, legs='b', tail='r'),                # 1 крадётся влево, хвост вправо
+     kr(bx=-1, hx=-1, legs='a', tail='m'),         # 2 голова догнала
+     kr(bx=1, hx=-1, legs='c', tail='l'),          # 3 вправо, голова отстаёт
+     kr(bx=1, hx=0, legs='a', tail='m'),           # 4
+     kr(by=1, hy=1, legs='b', tail='l'),           # 5 пригнулся
+     kr(by=-1, hy=-2, head='boo', cl='up', legs='b', tail='up'),   # 6 БУ!
+     kr(by=-1, hy=-1, head='boo', cl='up', legs='b', tail='r'),    # 7 держит
+     kr(hy=0, legs='a', tail='l')]                 # 8
+RIG['ny_krampling'] = holds(f, [(0,1),(1,1),(2,1),(3,1),(4,1),(1,1),(2,1),(5,1),(6,1),(7,2),(8,1)])
+
+def crop_frames(frames):
+  ims = [render(fr) for fr in frames]
+  boxes = [im.getbbox() for im in ims]
+  x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes); x1 = max(b[2] for b in boxes); y1 = max(b[3] for b in boxes)
+  return [im.crop((x0, y0, x1, y1)) for im in ims]
+
 out={}
 for k,v in S.items():
   r=grid(v)
+  if k in RIG:
+    out[k] = crop_frames(RIG[k]); continue
   if k in A:
     fr = []
     for f in A[k]:
