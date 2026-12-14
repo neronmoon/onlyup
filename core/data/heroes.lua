@@ -49,11 +49,11 @@ local function strongestEnemy(s, G)
   G.forVisibleEnemies(s, function(card, r, c) if not best or card.v > best.v then best = { v = card.v, r = r, c = c } end end)
   return best
 end
-H.powers.fireball = { name = "Огненный шар", cost = 4, tip = "Ослабляет самого опасного монстра на пути. Боссу — только 2 урона.", desc = "5 урона сильнейшему видимому монстру (боссу 2)",
+H.powers.fireball = { name = "Огненный шар", cost = 4, tip = "Снимает самого опасного монстра на пути. Бьёт и босса.", desc = "5 урона сильнейшему видимому монстру",
   apply = function(s, G)
     local b = strongestEnemy(s, G)
     if b then G.hitEnemy(s, b.r, b.c, 5, "power") return true end
-    for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then G.hitEnemy(s, r, 1, 2, "power") return true end end
+    for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then G.hitEnemy(s, r, 1, 5, "power") return true end end
     return false end }
 H.powers.inferno = { name = "Пламя", cost = 4, tip = "Выжигает два ближайших ряда: монстры рядом слабеют или падают.", desc = "3 урона монстрам в двух ближайших рядах",
   apply = function(s, G)
