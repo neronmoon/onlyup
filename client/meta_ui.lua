@@ -561,6 +561,7 @@ end
 local CREDITS = {
   { "Графика", {
     { "16x16 DungeonTileset II", "0x72 (Robert)", "CC0 — общественное достояние", "0x72.itch.io/dungeontileset-ii" },
+    { "Герои: 16x16 Fantasy RPG Characters", "Superdark", "бесплатно, в том числе в коммерческих играх", "superdark.itch.io/16x16-free-npc-pack" },
     { "Иконки предметов «Roguelike/RPG Items»", "Joe Williamson (@JoeCreates)", "CC BY-SA 3.0", "opengameart.org/content/roguelikerpg-items" },
     { "Иконки умений «Skill Icons»", "pbarry", "свободно, в том числе в коммерческих играх", "pbarry.itch.io/ability-icons" },
     { "Портал «Portal»", "Ruxar", "свободно, в том числе в коммерческих играх", "ruxar.itch.io/portal" },

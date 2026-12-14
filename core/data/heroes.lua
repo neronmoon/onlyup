@@ -49,11 +49,11 @@ local function strongestEnemy(s, G)
   G.forVisibleEnemies(s, function(card, r, c) if not best or card.v > best.v then best = { v = card.v, r = r, c = c } end end)
   return best
 end
-H.powers.fireball = { name = "Огненный шар", cost = 3, tip = "Снимает самого опасного монстра на пути. Бьёт и босса.", desc = "5 урона сильнейшему видимому монстру",
+H.powers.fireball = { name = "Огненный шар", cost = 3, tip = "Снимает самого опасного монстра на пути. Боссу — только 3 урона.", desc = "5 урона сильнейшему видимому монстру (боссу 3)",
   apply = function(s, G)
     local b = strongestEnemy(s, G)
     if b then G.hitEnemy(s, b.r, b.c, 5, "power") return true end
-    for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then G.hitEnemy(s, r, 1, 5, "power") return true end end
+    for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then G.hitEnemy(s, r, 1, 3, "power") return true end end
     return false end }
 H.powers.inferno = { name = "Пламя", cost = 4, tip = "Выжигает два ближайших ряда: монстры рядом слабеют или падают.", desc = "3 урона монстрам в двух ближайших рядах",
   apply = function(s, G)
@@ -85,6 +85,92 @@ H.powers.pickpocket = { name = "Обчистить", cost = 3, tip = "Чем б�
     if n == 0 then return false end
     G.addGold(s, 3 * n, "power"); G.addStatus(s, "stealth", 1) return true end }
 
+-- ===== новые герои =====
+local function farthestEnemy(s, G)
+  local best
+  G.forVisibleEnemies(s, function(card, r, c) if not best or r > best.r or (r == best.r and card.v > best.v) then best = { v = card.v, r = r, c = c } end end)
+  return best
+end
+H.powers.execute = { name = "Казнь", cost = 4, tip = "Снимает сильного монстра целиком, если он не сильнее 6. Сильнее — 4 урона.", desc = "Сильнейший видимый монстр силой до 6 падает, сильнее — 4 урона",
+  apply = function(s, G)
+    local b = strongestEnemy(s, G)
+    if not b then return false end
+    G.hitEnemy(s, b.r, b.c, b.v <= 6 and b.v or 4, "power")
+    return true end }
+H.powers.roar = { name = "Рёв", cost = 3, tip = "Ближний ряд монстров слабеет, а броня растёт за каждого.", desc = "Монстры в ближайшем ряду −2 к силе, +1 к броне за каждого",
+  apply = function(s, G)
+    local n = 0
+    for c = 1, G.COLS do
+      if s.board[1][c].kind == "enemy" then G.hitEnemy(s, 1, c, 2, "power"); n = n + 1 end
+    end
+    if n == 0 then return false end
+    G.addArmor(s, n, "power")
+    return true end }
+H.powers.aimed_shot = { name = "Меткий выстрел", cost = 3, tip = "Бьёт дальнего монстра, пока он не подошёл. Бьёт и босса.", desc = "5 урона самому дальнему видимому монстру",
+  apply = function(s, G)
+    local b = farthestEnemy(s, G)
+    if b then G.hitEnemy(s, b.r, b.c, 5, "power") return true end
+    for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then G.hitEnemy(s, r, 1, 5, "power") return true end end
+    return false end }
+H.powers.volley = { name = "Залп", cost = 4, tip = "Прочищает одну колонку целиком: там, где монстров больше всего.", desc = "3 урона всем монстрам в колонке, где их больше всего",
+  apply = function(s, G)
+    local cnt = {}
+    G.forVisibleEnemies(s, function(card, r, c) cnt[c] = (cnt[c] or 0) + 1 end)
+    local bc, bn = nil, 0
+    for c = 1, G.COLS do if (cnt[c] or 0) > bn then bc, bn = c, cnt[c] end end
+    if not bc then return false end
+    for r = 1, G.visibleRows(s) do if s.board[r][bc].kind == "enemy" then G.hitEnemy(s, r, bc, 3, "power") end end
+    return true end }
+H.powers.cleanse = { name = "Исцеление", cost = 3, tip = "Лечит и снимает Яд и Бессилие.", desc = "+4 к здоровью, снимает Яд и Бессилие",
+  apply = function(s, G)
+    local st = s.hero.st
+    if s.hero.hp >= s.hero.maxHp and (st.poison or 0) <= 0 and (st.powerless or 0) <= 0 then return false end
+    st.poison, st.powerless = 0, 0
+    G.heal(s, 4, "power")
+    return true end }
+H.powers.consecrate = { name = "Освящение", cost = 4, tip = "Мелочь на пути исчезает разом.", desc = "Видимые монстры силой до 3 падают",
+  apply = function(s, G)
+    local list = {}
+    G.forVisibleEnemies(s, function(card, r, c) if card.v <= 3 then list[#list + 1] = { r = r, c = c, v = card.v } end end)
+    if #list == 0 then return false end
+    for _, e in ipairs(list) do G.hitEnemy(s, e.r, e.c, e.v, "power") end
+    return true end }
+H.powers.bribe = { name = "Подкуп", cost = 2, tip = "Золото решает: сильнейший монстр уходит с дороги. Не действует на босса.", desc = "Сильнейший видимый монстр уходит за золото: 1 за единицу силы",
+  apply = function(s, G)
+    local b = strongestEnemy(s, G)
+    if not b or s.hero.gold < b.v then return false end
+    s.hero.gold = s.hero.gold - b.v
+    G.emit(s, { t = "spend", cur = "gold", n = b.v })
+    G.hitEnemy(s, b.r, b.c, b.v, "power")
+    return true end }
+H.powers.guard_pay = { name = "Стража", cost = 3, tip = "Казна превращается в броню: чем богаче, тем крепче.", desc = "+1 к броне за каждые 5 золота (до 8)",
+  apply = function(s, G)
+    local n = math.min(8, math.floor(s.hero.gold / 5))
+    if n <= 0 then return false end
+    G.addArmor(s, n, "power")
+    return true end }
+H.powers.blood_bolt = { name = "Кровавая стрела", cost = 2, tip = "Дешёвая и мощная, но платится здоровьем. Бьёт и босса.", desc = "Герой теряет 2 здоровья, сильнейший видимый монстр получает 6 урона",
+  apply = function(s, G)
+    if s.hero.hp <= 2 then return false end
+    local b = strongestEnemy(s, G)
+    if not b then
+      for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then b = { r = r, c = 1 } break end end
+    end
+    if not b then return false end
+    G.loseHpSafe(s, 2, "power")
+    G.hitEnemy(s, b.r, b.c, 6, "power")
+    return true end }
+H.powers.hex = { name = "Порча", cost = 3, tip = "Все монстры вокруг слабеют, но на героя ложится Яд.", desc = "Видимые монстры −2 к силе, герою Яд +2",
+  apply = function(s, G)
+    if G.countVisibleEnemies(s) == 0 then return false end
+    G.damageVisibleEnemies(s, 2, "power")
+    G.addStatus(s, "poison", 2)
+    return true end }
+H.powers.forge = { name = "Ковка", cost = 4, tip = "Кладёт на поле клинок и укрепляет броню.", desc = "Впереди появляется клинок, +2 к броне",
+  apply = function(s, G) G.spawnBlade(s); G.addArmor(s, 2, "power") return true end }
+H.powers.temper = { name = "Закалка", cost = 3, tip = "Простая броня, когда впереди драка.", desc = "+4 к броне",
+  apply = function(s, G) G.addArmor(s, 4, "power") return true end }
+
 H.list = {
   wanderer = { name = "Странник", about = "Простой и надёжный, лучший выбор для первого забега. Особых правил нет.", hp = 20, armor = 2, maxMana = 10,
     items = { "apple" }, powers = { "spark", "whirl", "stance" } },
@@ -98,6 +184,18 @@ H.list = {
     items = { "rivets", "bandage" }, powers = { "prayer", "holy_shield", "smite" } },
   pyromancer = { name = "Пиромантка", about = "Сжигает монстров умениями, но хрупкая. Мана решает всё.", hp = 14, armor = 1, maxMana = 10,
     items = { "mana_shard", "candle" }, powers = { "fireball", "inferno", "spark" } },
+  executioner = { name = "Палач", about = "Много здоровья и мало брони. Казнит сильных монстров и рычит на ближних.", hp = 26, armor = 0, maxMana = 10,
+    items = { "thick_skin", "blood_trophy" }, powers = { "execute", "roar", "stance" } },
+  archer = { name = "Лучник", about = "Видит дальше и стреляет первым: снимает монстров, пока они не подошли. Хрупкий вблизи.", hp = 18, armor = 2, maxMana = 10,
+    items = { "crystal_ball", "throwing_knife", "mana_shard" }, powers = { "aimed_shot", "volley", "whirl" } },
+  cleric = { name = "Жрец", about = "Лечит себя и снимает яд и бессилие. Мелкие монстры исчезают от его молитвы.", hp = 20, armor = 2, maxMana = 10,
+    items = { "herbs", "antidote_root" }, powers = { "cleanse", "consecrate", "holy_shield" } },
+  king = { name = "Король", about = "Решает всё золотом: подкупает монстров и нанимает стражу. Без денег слаб.", hp = 20, armor = 2, maxMana = 10,
+    items = { "coin_purse", "piggy", "lucky_coin" }, powers = { "bribe", "guard_pay", "pickpocket" } },
+  warlock = { name = "Чернокнижник", about = "Платит здоровьем за силу: дешёвые и мощные умения, но каждое ранит его самого.", hp = 19, armor = 2, maxMana = 10,
+    items = { "sin_ledger", "flask_belt" }, powers = { "blood_bolt", "hex", "spark" } },
+  smith = { name = "Кузнец", about = "Куёт клинки прямо на поле и обрастает бронёй. Медленный, но надёжный.", hp = 19, armor = 3, maxMana = 10,
+    items = { "flint", "whetstone" }, powers = { "forge", "temper", "stance" } },
 }
 
 return H

@@ -19,8 +19,8 @@ local NET = require("client.net")
 local lg = love.graphics
 local app = {
   scene = "menu", scale = 1, ox = 0, oy = 0, dirty = true,
-  heroes = { "wanderer", "poisoner", "necromancer", "rogue", "paladin", "pyromancer" }, heroIdx = 1,
-  powerIdx = { wanderer = 1, poisoner = 1, necromancer = 1, rogue = 1, paladin = 1, pyromancer = 1 },
+  heroes = { "wanderer", "poisoner", "necromancer", "rogue", "paladin", "pyromancer", "executioner", "archer", "cleric", "king", "warlock", "smith" }, heroIdx = 1,
+  powerIdx = { wanderer = 1, poisoner = 1, necromancer = 1, rogue = 1, paladin = 1, pyromancer = 1, executioner = 1, archer = 1, cleric = 1, king = 1, warlock = 1, smith = 1 },
   asc = 0, liveAch = {},
   opts = {}, perf = false, mx = nil, my = nil, shots = 0, shotTimer = 0, botTimer = 0, frames = 0,
 }

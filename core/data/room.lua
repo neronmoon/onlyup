@@ -55,7 +55,7 @@ R.items = {
   { id = "ny_carpet_white", name = "Белый ковёр", kind = "carpet", w = 4, d = 3, rarity = "rare", src = "ny_forest" },
   { id = "ny_paint", name = "Зимняя картина", kind = "wall", w = 1, d = 1, rarity = "rare", src = "ny_forest" },
   { id = "ny_window", name = "Окно с рамой", kind = "wall", w = 1, d = 1, rarity = "common", src = "ny_forest" },
-  { id = "ny_heater", name = "Тепловентилятор", kind = "floor", w = 1, d = 1, rarity = "common", src = "ny_caves" },
+  { id = "ny_heater", name = "Вентилятор", kind = "floor", w = 1, d = 1, rarity = "common", src = "ny_caves" },
   { id = "ny_heater_box", name = "Обогреватель", kind = "floor", w = 1, d = 1, rarity = "rare", src = "ny_caves" },
   { id = "ny_blanket_blue", name = "Голубой плед", kind = "floor", w = 1, d = 1, rarity = "common", src = "ny_caves" },
   { id = "ny_mirror", name = "Праздничное зеркало", kind = "wall", w = 1, d = 1, rarity = "rare", src = "ny_caves" },

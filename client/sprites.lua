@@ -33,7 +33,8 @@ S.boss = {
   ny_nutcracker = { "ny_nutcracker_s" }, ny_ginger_giant = { "ny_ginger_giant_s" }, ny_blizzard_king = { "ny_blizzard_king_s" },
   ny_ice_lord = { "ny_ice_lord_s" }, ny_krampus = { "ny_krampus_s" },
 }
-S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_m", rogue = "elf_f", paladin = "knight_f", pyromancer = "wizzard_f" }
+S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_m", rogue = "elf_f", paladin = "knight_f", pyromancer = "wizzard_f",
+  executioner = "hero_exec", archer = "hero_archer", cleric = "hero_bishop", king = "hero_king", warlock = "hero_mage", smith = "hero_smith" }
 S.kind = {
   potion = "flask_big_red", mana = "flask_big_blue", toxin = "flask_big_green", gold = "coin",
   heart = "ui_heart_full", blade = "weapon_knight_sword", shield = "px_shield", chest = "chest_full_open",
@@ -214,8 +215,9 @@ function S.load()
   end
 
   -- сезонные атласы (assets/seasons/<id>/atlas.png + atlas.txt, тот же формат, что у 0x72)
-  for _, sid in ipairs({ "newyear" }) do
-    local png, txt = "assets/seasons/" .. sid .. "/atlas.png", "assets/seasons/" .. sid .. "/atlas.txt"
+  -- и герои из пака Superdark (assets/heroes)
+  for _, dir in ipairs({ "assets/seasons/newyear", "assets/heroes" }) do
+    local png, txt = dir .. "/atlas.png", dir .. "/atlas.txt"
     if love.filesystem.getInfo(png) then
       local ad = love.image.newImageData(png)
       local aimg = lg.newImage(ad)
