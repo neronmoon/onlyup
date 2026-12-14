@@ -49,11 +49,11 @@ local function strongestEnemy(s, G)
   G.forVisibleEnemies(s, function(card, r, c) if not best or card.v > best.v then best = { v = card.v, r = r, c = c } end end)
   return best
 end
-H.powers.fireball = { name = "Огненный шар", cost = 3, tip = "Снимает самого опасного монстра на пути. Боссу — только 3 урона.", desc = "5 урона сильнейшему видимому монстру (боссу 3)",
+H.powers.fireball = { name = "Огненный шар", cost = 4, tip = "Ослабляет самого опасного монстра на пути. Боссу — только 2 урона.", desc = "5 урона сильнейшему видимому монстру (боссу 2)",
   apply = function(s, G)
     local b = strongestEnemy(s, G)
     if b then G.hitEnemy(s, b.r, b.c, 5, "power") return true end
-    for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then G.hitEnemy(s, r, 1, 3, "power") return true end end
+    for r = 1, G.visibleRows(s) do if s.board[r][1].kind == "boss" then G.hitEnemy(s, r, 1, 2, "power") return true end end
     return false end }
 H.powers.inferno = { name = "Пламя", cost = 4, tip = "Выжигает два ближайших ряда: монстры рядом слабеют или падают.", desc = "3 урона монстрам в двух ближайших рядах",
   apply = function(s, G)
@@ -182,7 +182,7 @@ H.list = {
     items = { "lucky_coin", "soft_boots" }, powers = { "shadow_step", "pickpocket", "whirl" } },
   paladin = { name = "Паладин", about = "Крепкий и медленный: много брони и лечение. Хорош для тех, кто любит идти напролом.", hp = 21, armor = 3, maxMana = 10,
     items = { "rivets", "bandage" }, powers = { "prayer", "holy_shield", "smite" } },
-  pyromancer = { name = "Пиромантка", about = "Сжигает монстров умениями, но хрупкая. Мана решает всё.", hp = 14, armor = 1, maxMana = 10,
+  pyromancer = { name = "Пиромантка", about = "Сжигает монстров умениями, но хрупкая. Мана решает всё.", hp = 16, armor = 1, maxMana = 10,
     items = { "mana_shard", "candle" }, powers = { "fireball", "inferno", "spark" } },
   executioner = { name = "Палач", about = "Много здоровья и мало брони. Казнит сильных монстров и рычит на ближних.", hp = 26, armor = 0, maxMana = 10,
     items = { "thick_skin", "blood_trophy" }, powers = { "execute", "roar", "stance" } },
