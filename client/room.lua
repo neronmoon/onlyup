@@ -163,18 +163,18 @@ local function drawTrophies(tr)
     if i > n then break end
     local wx, wy = iso(0, i - 0.5)
     wy = wy - WALL_H * k * 0.62
-    -- полочка
-    lg.setColor(0.35, 0.24, 0.16)
-    lg.polygon("fill", wx - 13 * k, wy + 6 * k, wx + 13 * k, wy - 7 * k, wx + 15 * k, wy - 5 * k, wx - 11 * k, wy + 8 * k)
+    -- полка из пака (настенная, левая стена)
+    local sq = quads and quads.wall_shelf_r
+    if sq then drawQ(sq, wx, wy + sq.h * k * 0.5, k, 1) end
     local name = D.S.boss[t.boss]
     if type(name) == "table" then name = name[1] end
     if name and D.S.has(name) then
       local sc = D.S.fit(name, 20 * k, 22 * k, 0.5, 3)
       local glow = ({ { 0.85, 0.85, 0.85 }, { 0.6, 0.8, 1 }, { 1, 0.82, 0.35 } })[t.d] or { 1, 1, 1 }
       lg.setColor(glow[1], glow[2], glow[3], 0.35)
-      lg.circle("fill", wx + 1 * k, wy - 8 * k, 10 * k)
+      lg.circle("fill", wx + 1 * k, wy - 5 * k, 10 * k)
       lg.setColor(1, 1, 1)
-      D.S.draw(name, wx + 1 * k, wy + 1 * k, { scale = sc })
+      D.S.draw(name, wx + 1 * k, wy + 4 * k, { scale = sc })
     end
   end
 end
@@ -192,11 +192,13 @@ local function wallPos(side, x)
 end
 
 -- низ настенной вещи: высокие (двери, зеркала в рост) стоят на полу, остальные висят
-function RM.wallBottom(side, x, q)
+function RM.wallBottom(side, x, q, high)
   local k = G0.k
   local wx, wy
   if side == 1 then wx, wy = iso(0, x + 0.5) else wx, wy = iso(x + 0.5, 0) end
   if q.h > WALL_H * 0.62 then return wx, wy + 2 * k end
+  -- кондиционер, фонарик — под потолком
+  if high then return wx, wy - WALL_H * k + q.h * k + 14 * k end
   return wx, wy - WALL_H * k * 0.3 + q.h * k / 2
 end
 
@@ -207,7 +209,7 @@ local function drawItem(room, p, a, tint, ox, oy)
   if it.kind == "wall" then
     local q = spriteOf(it, 0, p.wall or 1)
     if q then
-      local bx, by = RM.wallBottom(p.wall or 1, p.x, q)
+      local bx, by = RM.wallBottom(p.wall or 1, p.x, q, it.high)
       drawQ(q, bx + (ox or 0), by + (oy or 0), k, a, tint)
     end
     return
@@ -631,7 +633,7 @@ local function pickAt(room, x, y)
       local bx, by
       if it.kind == "wall" then
         q = spriteOf(it, 0, p.wall or 1)
-        if q then bx, by = RM.wallBottom(p.wall or 1, p.x, q) end
+        if q then bx, by = RM.wallBottom(p.wall or 1, p.x, q, it.high) end
       elseif it.kind == "garland" then
         q = nil
       else
