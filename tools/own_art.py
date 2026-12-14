@@ -547,8 +547,8 @@ f = [gb(),                                     # 0
 RIG['ny_ginger'] = holds(f, [(0,1),(1,1),(2,1),(3,1),(4,1),(1,1),(2,1),(3,1),(4,1),(5,1),(6,1),(7,1),(8,1)])
 
 # --- Слизень в колпаке: желе дрожит, сжимается, прыгает — колпак слетает с макушки и шлёпается обратно ---
-SL_BODY = {'n': part("..wwwwwwwww..\n.lllllllllll.\nllwlllllllllL\nllollllolllLL\nlllllllllllLL\nllllooollllLL\nlllllllllllLL\n.lLLLLLLLLLL."),
-           'w': part("..wwwwwwwwwww..\n.lllllllllllll.\nllwlllolllllollL\nllllllllllllllL\nlllllooolllllLL\n.lLLLLLLLLLLLL."),
+SL_BODY = {'n': part("..wwwwwwwww..\n.lllllllllll.\nllwlllllllllL\nllllolllollLL\nlllllllllllLL\nlllllooolllLL\nlllllllllllLL\n.lLLLLLLLLLL."),
+           'w': part("..wwwwwwwwwww..\n.lllllllllllll.\nllwllolllolllLL\nllllllllllllllL\nllllllooollllLL\n.lLLLLLLLLLLLL."),
            't': part("..wwwwwww..\n.lllllllll.\nllwllllllL.\nlllolllolL.\nlllllllllL.\nlllllolllL.\nlllllllllL.\nlllllllllL.\n.lLLLLLLL..")}
 SL_HAT = {'up': part("....rr.\n..rrrRw\n.rrrRR.\nrrrrRR."), 'flat': part(".......\n...rrRw\n.rrrrRR\nrrrrRRR"), 'tip': part(".....rw\n..rrrR.\n.rrrRR.\nrrrrRR.")}
 def sl(body='n', by=0, hat='up', hgap=0, hx=0):
