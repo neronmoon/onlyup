@@ -18,13 +18,13 @@
 <div id="loading">Глубины…</div>
 <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 <script>
-  // плотность пикселей не выше 2: на iPhone (3) холст был 1170×2532 — 2.25 раза больше пикселей на каждый кадр
+  // родная плотность пикселей (на iPhone 3): кадр дорожал от числа вызовов отрисовки, а не от пикселей
+  // (замер в симуляторе: холст вдвое меньше не прибавлял FPS), так что картинка в полную чёткость
   (function () {
     var real = window.devicePixelRatio || 1;
     window.__realDpr = real;
     var forced = /[?&]dpr=([0-9.]+)/.exec(location.search);   // замер: ?perf&dpr=1
     if (forced) { var fd = parseFloat(forced[1]); try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return fd; }, configurable: true }); } catch (e) {} return; }
-    if (real > 2) { try { Object.defineProperty(window, 'devicePixelRatio', { get: function () { return 2; }, configurable: true }); } catch (e) {} }
   })();
   var tg = window.Telegram && window.Telegram.WebApp;
   if (tg) {
@@ -309,33 +309,38 @@
   (function () {
     var V0 = '__V__';
     // во время выкладки GitHub Pages около минуты отдаёт 404 — файлы грузим с повторами
-    function add(src, cb, k) {
+    // запрос с повторами; отдаёт ответ с кодом 200
+    function fetchRetry(url, k) {
       k = k || 0;
-      var s = document.createElement('script');
-      s.src = src + (k ? '&r=' + k : '');
-      s.onload = cb;
-      s.onerror = function () {
-        if (k < 20) { loading.textContent = 'Глубины… обновление'; setTimeout(function () { add(src, cb, k + 1); }, 3000); }
-        else window.onerror('не загрузился ' + src);
-      };
-      document.body.appendChild(s);
-    }
-    // данные игры: скачать самим (с повторами) и отдать загрузчику готовыми
-    function getData(v, cb, k) {
-      k = k || 0;
-      fetch('game.data?v=' + v + (k ? '&r=' + k : ''), { cache: k ? 'no-store' : 'default' })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-        .then(cb, function () {
-          if (k < 20) { loading.textContent = 'Глубины… обновление'; setTimeout(function () { getData(v, cb, k + 1); }, 3000); }
-          else window.onerror('не загрузились данные игры');
+      return fetch(url + (k ? '&r=' + k : ''), { cache: k ? 'no-store' : 'default' })
+        .then(function (r) { if (!r.ok) throw new Error(url + ': ' + r.status); return r; })
+        .catch(function (e) {
+          if (k >= 20) throw e;
+          loading.textContent = 'Глубины… обновление';
+          return new Promise(function (res) { setTimeout(res, 3000); }).then(function () { return fetchRetry(url, k + 1); });
         });
     }
+    // Всё качается одновременно: данные игры, движок (wasm) и оба скрипта. Раньше шла цепочка
+    // version.json → данные → game.js → love.js → wasm, и каждый ждал предыдущего.
     function load(v) {
       window.__ver = v;
-      getData(v, function (buf) {
-        window.__gameData = buf;   // game.js берёт данные отсюда (патч в web/build.sh)
-        add('game.js?v=' + v, function () { add('love.js?v=' + v, start); });
-      });
+      window.__gameDataP = fetchRetry('game.data?v=' + v).then(function (r) { return r.arrayBuffer(); });  // game.js ждёт его (патч в web/build.sh)
+      window.__gameDataP.catch(function (e) { window.onerror('не загрузились данные игры: ' + e); });
+      var wasmUrl = 'love.wasm?v=' + v;
+      var wasmP = fetchRetry(wasmUrl);
+      Module.instantiateWasm = function (imports, ok) {
+        function fromBytes() { return fetchRetry(wasmUrl, 1).then(function (r) { return r.arrayBuffer(); }).then(function (b) { return WebAssembly.instantiate(b, imports); }); }
+        wasmP.then(function (r) { return WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(r, imports).catch(fromBytes) : r.arrayBuffer().then(function (b) { return WebAssembly.instantiate(b, imports); }); })
+          .then(function (res) { ok(res.instance, res.module); }, function (e) { window.onerror('движок не загрузился: ' + e); });
+        return {};
+      };
+      Promise.all([fetchRetry('game.js?v=' + v), fetchRetry('love.js?v=' + v)])
+        .then(function (rs) { return Promise.all([rs[0].text(), rs[1].text()]); })
+        .then(function (t) {
+          // по порядку: game.js (загрузчик данных) раньше love.js
+          for (var i = 0; i < 2; i++) { var s = document.createElement('script'); s.text = t[i]; document.body.appendChild(s); }
+          start();
+        }, function (e) { window.onerror('не загрузились скрипты: ' + e); });
     }
     try {
       fetch('version.json?t=' + Date.now(), { cache: 'no-store' })

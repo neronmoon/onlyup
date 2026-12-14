@@ -501,7 +501,7 @@ function RM.draw()
     lg.print(s, A.W - 24 - w, 16)
     D.icon("coin", A.W - 38 - w, 25, 18)
     lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
-    lg.printf("собрано " .. R.collected(app.profile.decor) .. " из " .. #R.items, 0, 50, A.W, "center")
+    lg.printf("собрано " .. R.collected(app.profile.decor) .. " из " .. R.total, 0, 50, A.W, "center")
   end
   local hide = RM.drag and RM.drag.p or nil
   drawRoom(room, tr, hide)

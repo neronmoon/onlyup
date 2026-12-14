@@ -1376,6 +1376,8 @@ local function doMove(s, col)
   end
   if s.over then return end
   if res == "boss" then
+    -- финальный босс: забег выигран, награда за него ни к чему — сразу экран победы
+    if G.isFinal(s, s.level.idx) then nextLevel(s); return end
     openChoice(s, "boss_reward", "level")
     return
   elseif res == "shrine" then

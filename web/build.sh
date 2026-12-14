@@ -6,7 +6,26 @@ MEM=268435456
 OUT=web/dist
 rm -rf "$OUT" web/game.love
 [ -d web/node_modules/love.js ] || (cd web && npm i --no-save love.js@11.4.1)
-zip -9 -qr web/game.love main.lua conf.lua core client sim/bot.lua assets/0x72 assets/icons assets/portal assets/fonts assets/room assets/seasons -x '*.DS_Store'
+zip -9 -qr web/game.love main.lua conf.lua core client sim/bot.lua assets/0x72 assets/icons assets/portal assets/room assets/seasons -x '*.DS_Store'
+# шрифты урезаны до нужных символов: латиница, кириллица, знаки и всё, что встречается в текстах игры
+# (полные TTF — 1,4 МБ из 2,2 МБ данных игры, их качает каждый запуск)
+STAGE=web/.fonts
+rm -rf "$STAGE"; mkdir -p "$STAGE/assets/fonts"
+python3 - > "$STAGE/chars.txt" <<'PY'
+import glob
+s = set()
+for f in glob.glob("**/*.lua", recursive=True):
+    s |= set(open(f, encoding="utf-8", errors="ignore").read())
+print("".join(sorted(c for c in s if ord(c) > 127)))
+PY
+for f in assets/fonts/*.ttf; do
+  pyftsubset "$f" --output-file="$STAGE/$f" --text-file="$STAGE/chars.txt" \
+    --unicodes="U+0020-007E,U+00A0-024F,U+0400-04FF,U+2000-206F,U+20A0-20BF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+25A0-25FF,U+2600-26FF" \
+    --layout-features='*' --no-hinting --desubroutinize
+done
+for f in assets/fonts/*; do [ -f "$STAGE/$f" ] || cp "$f" "$STAGE/$f"; done
+(cd "$STAGE" && zip -9 -qr ../game.love assets/fonts)
+rm -rf "$STAGE"
 node web/node_modules/love.js/index.js -c -t "Glubiny" -m $MEM web/game.love "$OUT"
 rm -rf "$OUT/theme"
 sed "s/__MEM__/$MEM/" web/index.html > "$OUT/index.html"
@@ -29,7 +48,7 @@ echo "{\"v\":\"$V\"}" > "$OUT/version.json"
 perl -pi -e "s/REMOTE_PACKAGE_BASE = 'game\.data'/REMOTE_PACKAGE_BASE = 'game.data?v=$V'/" "$OUT/game.js"
 grep -q "game.data?v=$V" "$OUT/game.js" && grep -q "V0 = '$V'" "$OUT/index.html" || { echo "version patch failed"; exit 1; }
 # данные игры index.html скачивает сам (с повторами на время выкладки) — загрузчик берёт их готовыми
-perl -0pi -e 's/function fetchRemotePackage\(packageName, packageSize, callback, errback\) \{/function fetchRemotePackage(packageName, packageSize, callback, errback) { if (window.__gameData) { var __b = window.__gameData; window.__gameData = null; setTimeout(function () { callback(__b); }, 0); return; }/' "$OUT/game.js"
-grep -q "window.__gameData" "$OUT/game.js" || { echo "data patch failed"; exit 1; }
+perl -0pi -e 's/function fetchRemotePackage\(packageName, packageSize, callback, errback\) \{/function fetchRemotePackage(packageName, packageSize, callback, errback) { if (window.__gameDataP) { window.__gameDataP.then(function (b) { callback(b); }); return; }/' "$OUT/game.js"
+grep -q "window.__gameDataP" "$OUT/game.js" || { echo "data patch failed"; exit 1; }
 touch "$OUT/.nojekyll"
 echo "built $OUT"; du -sh "$OUT"
