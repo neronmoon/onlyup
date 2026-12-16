@@ -242,7 +242,16 @@
       document.body.appendChild(d);
     }
   }
+  // последние строки консоли движка: уходят на сервер вместе с ошибкой (окно love.js «An error occurred…» само текста не даёт)
+  var tail = [];
+  function tailPush(s) { tail.push(String(s).slice(0, 500)); if (tail.length > 40) tail.shift(); }
+  var alert0 = window.alert;
+  window.alert = function (m) {
+    try { reportErr('ALERT: ' + m + '\n' + tail.join('\n')); showErr('ALERT: ' + m + '\n' + tail.join('\n')); } catch (e) {}
+    try { if (!/error occurred before the game window/.test(String(m))) return alert0.apply(window, arguments); } catch (e) {}
+  };
   function bridge(text) {
+    if (text.indexOf('@@') !== 0 && text.indexOf('PERF') !== 0) tailPush(text);
     if (text.indexOf('PERF') === 0) { (window.__perf = window.__perf || []).push(text); }
     if (text.indexOf('LUA ERROR') === 0) { DEBUG = true; showErr(text); reportErr(text); }
     if (text.indexOf('@@') !== 0) { console.log(text); return; }
@@ -261,7 +270,7 @@
     arguments: /[?&]bench/.test(location.search) ? ['./game.love', '--bench'].concat((location.search.match(/[?&](skip|only)=[^&]+/g) || []).map(function (s) { return '--' + s.slice(1); })) : /[?&]perf=bot/.test(location.search) ? ['./game.love', '--bot', '--perf', '--seed', '5'] : (/[?&]perf/.test(location.search) ? ['./game.love', '--perf'].concat(/[?&]nodraw/.test(location.search) ? ['--nodraw'] : []) : ['./game.love']),
     INITIAL_MEMORY: __MEM__,
     print: bridge,
-    printErr: function (t) { console.error(t); showErr(t); },
+    printErr: function (t) { console.error(t); tailPush('ERR: ' + t); showErr(t); reportErr('printErr: ' + t + '\n' + tail.join('\n')); },
     canvas: canvas,
     setStatus: function (text) {
       if (text) { loading.textContent = /Downloading|Preparing/.test(text) ? 'Глубины…' : text; }
