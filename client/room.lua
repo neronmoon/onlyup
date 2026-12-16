@@ -255,6 +255,53 @@ local function depthOf(room, p)
   return (p.x + w) + (p.y + d) + (p.x - p.y) * 0.0001
 end
 
+-- Порядок рисования вещей на полу. Сумма координат угла (depthOf) ошибается для больших вещей:
+-- стул перед краем кровати 3×3 получал меньшую глубину, и кровать рисовалась поверх него.
+-- Правило изометрии: A позади B, если A целиком дальше по одной из осей (A.x+w <= B.x или A.y+d <= B.y).
+-- Мелочь на столе сравнивается по клеткам стола и рисуется после него. Порядок — топологическая
+-- сортировка; при равенстве и для ковров — прежняя depthOf.
+function RM.drawOrder(room, list)
+  local n = #list
+  local box, dep = {}, {}
+  for i, p in ipairs(list) do
+    local host = R.hostOf(room, p)
+    local b = host or p
+    local w, d = footprint(b)
+    box[i] = { x = b.x, y = b.y, w = w, d = d, host = host, carpet = R.byId[p.id].kind == "carpet" }
+    dep[i] = depthOf(room, p)
+  end
+  local function behind(i, j) -- i рисуется раньше j?
+    local a, b = box[i], box[j]
+    if a.carpet ~= b.carpet then return a.carpet end
+    if a.carpet then return false end
+    if list[j] == a.host then return false end
+    if list[i] == b.host then return true end
+    if a.host and a.host == b.host then return false end
+    return a.x + a.w <= b.x or a.y + a.d <= b.y
+  end
+  local indeg, out = {}, {}
+  for i = 1, n do indeg[i], out[i] = 0, {} end
+  for i = 1, n do
+    for j = 1, n do
+      if i ~= j and behind(i, j) and not behind(j, i) then out[i][#out[i] + 1] = j; indeg[j] = indeg[j] + 1 end
+    end
+  end
+  local res, done = {}, {}
+  for _ = 1, n do
+    local best
+    for i = 1, n do
+      if not done[i] and indeg[i] == 0 and (not best or dep[i] < dep[best]) then best = i end
+    end
+    if not best then -- цикл (так стоять не должно): берём самую дальнюю по старой глубине
+      for i = 1, n do if not done[i] and (not best or dep[i] < dep[best]) then best = i end end
+    end
+    done[best] = true
+    res[#res + 1] = list[best]
+    for _, j in ipairs(out[best]) do indeg[j] = indeg[j] - 1 end
+  end
+  return res
+end
+
 local function drawRoom(room, tr, hideP)
   geo(room)
   drawShell(room)
@@ -279,7 +326,7 @@ local function drawRoom(room, tr, hideP)
     local it = R.byId[p.id]
     if it and it.kind ~= "wall" and it.kind ~= "garland" and p ~= hideP then list[#list + 1] = p end
   end
-  table.sort(list, function(a, b) return depthOf(room, a) < depthOf(room, b) end)
+  list = RM.drawOrder(room, list)
   for _, p in ipairs(list) do drawItem(room, p, nil, (RM.sel == p) and { 1, 1, 0.82 } or nil) end
   for _, p in ipairs(room.placed) do
     local it = R.byId[p.id]
@@ -626,6 +673,14 @@ local function inR(x, y, r) return r and x >= r[1] and x <= r[1] + r[3] and y >=
 local function pickAt(room, x, y)
   geo(room)
   local best, bd
+  -- место вещи на полу в порядке рисования: сверху та, что нарисована позже
+  local floor = {}
+  for _, p in ipairs(room.placed) do
+    local it = R.byId[p.id]
+    if it and it.kind ~= "wall" and it.kind ~= "garland" then floor[#floor + 1] = p end
+  end
+  local rank = {}
+  for i, p in ipairs(RM.drawOrder(room, floor)) do rank[p] = i end
   for _, p in ipairs(room.placed) do
     local it = R.byId[p.id]
     if it then
@@ -649,8 +704,7 @@ local function pickAt(room, x, y)
       if q then
         local w, h = q.w * G0.k, q.h * G0.k
         if x >= bx - w / 2 and x <= bx + w / 2 and y >= by - h and y <= by then
-          local dep = it.kind == "wall" and -500 or (it.kind == "carpet" and -2000 or depthOf(room, p))
-          if it.kind == "small" then dep = dep + 100 end
+          local dep = it.kind == "wall" and -500 or (rank[p] or 0)
           if not bd or dep > bd then best, bd = p, dep end
         end
       end
