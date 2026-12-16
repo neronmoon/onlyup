@@ -233,11 +233,8 @@ function D.category(card)
 end
 local function catOf(card) return CATS[D.category(card) or "supply"] end
 
--- MSAA у холста карты: в вебе его нет, а на Linux (Mesa, Asahi на Apple M1) MSAA-холст,
--- перерисованный в атлас, выходит сплошь пурпурным — там тоже без него
-local FACE_MSAA = (love.system.getOS() == "Web" or love.system.getOS() == "Linux") and 0 or 4
 local function newFaceCanvas(w, h)
-  local cv = lg.newCanvas(w, h, { dpiscale = A.dpi or 1, msaa = FACE_MSAA })
+  local cv = lg.newCanvas(w, h, { dpiscale = A.dpi or 1, msaa = love.system.getOS() == "Web" and 0 or 4 })
   lg.push("all")
   lg.setCanvas(cv)
   lg.setScissor() -- холст создаётся посреди кадра: экранные ножницы сюда не относятся
