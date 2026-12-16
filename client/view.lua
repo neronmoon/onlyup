@@ -184,6 +184,7 @@ function H.attack(e)
 end
 
 -- визуал потери HP без паузы (вызывается и в момент удара)
+local floatAt -- всплывающее число у счётчика (ниже, после раскладки HUD)
 local function hurtFx(e)
   PL.haptic((e.src == "poison" or e.kind == "poison") and "light" or "heavy")
   local d = V.disp
@@ -199,14 +200,14 @@ local function hurtFx(e)
   local hero = V.hero
   if e.src == "poison" then
     SND.play("poison", 0.5, 0.8)
-    FX.float("-" .. e.n, hero.x + 40, hero.y - 50, { 0.5, 1, 0.3 }, "num14")
+    floatAt("hp", "-" .. e.n, { 0.5, 1, 0.3 }, "num14")
     FX.burst("poison", hero.x, hero.y, 10, 30)
     return "poison"
   end
-  if e.armor and e.armor > 0 then FX.float("-" .. e.armor, hero.x - 40, hero.y - 70, { 0.75, 0.8, 0.9 }, "num20"); FX.burst("armor", hero.x, hero.y, 16, 30) end
+  if e.armor and e.armor > 0 then floatAt("armor", "-" .. e.armor, { 0.75, 0.8, 0.9 }, "num20"); FX.burst("armor", hero.x, hero.y, 16, 30) end
   if e.n > 0 then
     SND.play("hurt", 0.9)
-    FX.float("-" .. e.n, hero.x + 30, hero.y - 80, { 1, 0.3, 0.3 }, "num28", true)
+    floatAt("hp", "-" .. e.n, { 1, 0.3, 0.3 }, "num28", true)
     FX.hurtVignette(math.min(1, 0.3 + e.n / 8))
     hero.flash = 1; T.to(hero, 0.3, { flash = 0 })
   end
@@ -230,13 +231,13 @@ end
 
 function H.trophy(e)
   V.disp.trophies = V.disp.trophies + e.n
-  FX.float("+" .. e.n .. " трофеев", V.hero.x, V.hero.y - 110, { 0.95, 0.9, 0.75 }, "ui16b")
+  floatAt("trophies", "+" .. e.n, { 0.95, 0.9, 0.75 }, "num20")
 end
 
 function H.heal(e)
   SND.play("heal", 0.8)
   V.disp.hp = math.min(V.disp.maxHp, V.disp.hp + e.n)
-  FX.float("+" .. e.n, V.hero.x + 30, V.hero.y - 70, { 0.4, 1, 0.5 }, "num20")
+  floatAt("hp", "+" .. e.n, { 0.4, 1, 0.5 }, "num20")
   FX.burst("heal", V.hero.x, V.hero.y, 18, 40)
   wait(0.08)
 end
@@ -245,7 +246,7 @@ function H.maxhp(e)
   SND.play("heal", 0.9, 1.25)
   V.disp.maxHp = V.disp.maxHp + e.n
   V.disp.hp = V.disp.hp + e.n
-  FX.float("+" .. e.n .. " к макс. здоровью", V.hero.x, V.hero.y - 90, { 1, 0.5, 0.6 }, "ui16b")
+  floatAt("hp", (e.n >= 0 and "+" or "") .. e.n .. " к макс. здоровью", { 1, 0.5, 0.6 }, "ui16b")
   FX.burst("heal", V.hero.x, V.hero.y, 24, 40)
   wait(0.1)
 end
@@ -254,7 +255,7 @@ function H.armor(e)
   if (e.n or 0) > 0 then SND.play("armor", 0.8) end
   V.disp.armor = e.total
   if e.n ~= 0 then
-    FX.float((e.n > 0 and "+" or "") .. e.n, V.hero.x - 40, V.hero.y - 70, { 0.8, 0.85, 0.95 }, "num20")
+    floatAt("armor", (e.n > 0 and "+" or "") .. e.n, { 0.8, 0.85, 0.95 }, "num20")
   end
   FX.burst("armor", V.hero.x, V.hero.y, 18, 40)
   wait(0.08)
@@ -263,7 +264,7 @@ end
 function H.mana(e)
   if (e.n or 0) > 0 then SND.play("mana", 0.7) end
   V.disp.mana = math.min(V.disp.maxMana, V.disp.mana + e.n)
-  if e.n > 0 then FX.float("+" .. e.n, V.hero.x + 40, V.hero.y - 60, { 0.5, 0.7, 1 }, "num20") end
+  if e.n > 0 then floatAt("mana", "+" .. e.n, { 0.5, 0.7, 1 }, "num20") end
   FX.burst("mana", V.hero.x, V.hero.y, 18, 40)
   wait(0.08)
 end
@@ -271,7 +272,7 @@ end
 function H.gold(e)
   SND.play("coin", 0.8)
   V.disp.gold = V.disp.gold + e.n
-  FX.float("+" .. e.n, V.hero.x + 40, V.hero.y - 60, { 1, 0.85, 0.3 }, "num20")
+  floatAt("gold", "+" .. e.n, { 1, 0.85, 0.3 }, "num20")
   FX.burst("gold", V.hero.x, V.hero.y - 20, 20, 20)
   wait(0.06)
 end
@@ -280,7 +281,7 @@ function H.status(e)
   if e.n == 0 then
     -- статус снят (удар из Скрытности раскрывает героя)
     V.disp.st[e.status] = e.total
-    FX.float(statusNames[e.status] .. " пропала", V.hero.x, V.hero.y - 100, { 0.75, 0.75, 0.8 }, "ui16b")
+    floatAt("status", statusNames[e.status] .. " пропала", { 0.75, 0.75, 0.8 }, "ui16b")
     wait(0.08)
     return
   end
@@ -288,7 +289,7 @@ function H.status(e)
   if e.status == "poison" then SND.play("poison", 0.7) elseif e.status == "stealth" then SND.play("whoosh", 0.6, 1.6) else SND.play("deny", 0.7) end
   V.disp.st[e.status] = e.total
   local c = statusColors[e.status] or { 1, 1, 1 }
-  FX.float(statusNames[e.status] .. " +" .. e.n, V.hero.x, V.hero.y - 100, c, "ui16b")
+  floatAt("status", statusNames[e.status] .. " +" .. e.n, c, "ui16b")
   if e.status == "poison" then FX.burst("poison", V.hero.x, V.hero.y, 20, 40) end
   wait(0.08)
 end
@@ -494,7 +495,7 @@ end
 
 function H.ash(e)
   V.disp.ash = e.total
-  FX.float("+" .. e.n .. " пепла", V.hero.x, V.hero.y - 130, { 1, 0.62, 0.3 }, "ui16b")
+  floatAt("ash", "+" .. e.n, { 1, 0.62, 0.3 }, "num20")
 end
 
 function H.bossdie(e)
@@ -522,6 +523,7 @@ end
 function H.spend(e)
   SND.play("coin", 0.7, 0.8)
   if e.cur == "gold" then V.disp.gold = V.disp.gold - e.n else V.disp.trophies = V.disp.trophies - e.n end
+  if (e.n or 0) > 0 then floatAt(e.cur == "gold" and "gold" or "trophies", "-" .. e.n, { 0.85, 0.75, 0.6 }, "num20") end
 end
 
 function H.power(e)
@@ -717,6 +719,32 @@ local function currencyEnd()
   return x + 14 + f:getWidth(tostring(d.ash or 0))
 end
 V.currencyEnd = currencyEnd
+-- где на экране счётчик: всплывающее «+N» появляется прямо у него.
+-- Нижняя строка: gold, trophies, ash (слой "hud"); карта героя: hp, armor, mana, status.
+function V.spot(kind)
+  local d, f = V.disp, A.fonts.hud20
+  if kind == "gold" or kind == "trophies" or kind == "ash" then
+    local gx = 30
+    local tx = gx + 32 + f:getWidth(tostring(d.gold))
+    local ax = tx + 32 + f:getWidth(tostring(d.trophies))
+    local x0 = kind == "gold" and gx or kind == "trophies" and tx or ax
+    local v = kind == "gold" and d.gold or kind == "trophies" and d.trophies or (d.ash or 0)
+    return x0 + 14 + f:getWidth(tostring(v)) / 2, HUD_Y - 22, "hud"
+  end
+  local h = V.hero
+  local w, hh = D.CW, D.CH
+  local fx, fy = -w / 2, -hh / 2
+  local lx, ly
+  if kind == "hp" then lx, ly = fx + 36, fy + D.TOP / 2 - 6
+  elseif kind == "armor" then lx, ly = w / 2 - 34, fy + D.TOP / 2 - 6
+  elseif kind == "mana" then lx, ly = fx + 36, hh / 2 - D.TOP / 2 - 10
+  else lx, ly = fx + 44, fy + D.TOP + 6 end
+  return h.x + lx * (h.sx or 1), h.y + ly * (h.sy or h.sx or 1)
+end
+function floatAt(kind, text, color, font, big)
+  local x, y, layer = V.spot(kind)
+  FX.float(text, x, y, color, font, big, layer)
+end
 -- раскладка инвентаря: в строку; не влезает — последняя клетка «+N»
 function V.invRects()
   local rects = {}

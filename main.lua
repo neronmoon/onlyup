@@ -977,7 +977,7 @@ function love.draw()
     FX.drawFloaters()
     lg.pop()
     if V.snow then V.SN.drawFront() end
-    if bm ~= "nohud" and bm ~= "bare" then V.drawHud() end
+    if bm ~= "nohud" and bm ~= "bare" then V.drawHud(); FX.drawFloaters("hud") end
     V.drawTutorial()
     V.drawCoach()
     V.drawTooltips(app.mx, app.my)
