@@ -743,7 +743,9 @@ function V.spot(kind)
 end
 function floatAt(kind, text, color, font, big)
   local x, y, layer = V.spot(kind)
-  FX.float(text, x, y, color, font, big, layer)
+  -- у карты героя число едет вместе с картой (герой шагает, карта подпрыгивает)
+  local follow = not layer and function() return V.spot(kind) end or nil
+  FX.float(text, x, y, color, font, big, layer, follow)
 end
 -- раскладка инвентаря: в строку; не влезает — последняя клетка «+N»
 function V.invRects()

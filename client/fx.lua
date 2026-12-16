@@ -44,13 +44,14 @@ function FX.burst(name, x, y, n, area, color)
   if color then ps:setColors(unpack(presets[name].colors)) end
 end
 
--- layer = "hud" — число у счётчика в нижней строке: рисуется поверх HUD (FX.drawFloaters("hud"))
-function FX.float(text, x, y, color, font, big, layer)
-  local f = { text = text, x = x, y = y, a = 1, s = big and 0.4 or 0.6, color = color or { 1, 1, 1 }, font = font or "num14", layer = layer }
+-- layer = "hud" — число у счётчика в нижней строке: рисуется поверх HUD (FX.drawFloaters("hud"));
+-- follow — функция, отдающая текущую точку привязки (x, y): число едет вместе с картой героя
+function FX.float(text, x, y, color, font, big, layer, follow)
+  local f = { text = text, x = x, y = y, dy = 0, a = 1, s = big and 0.4 or 0.6, color = color or { 1, 1, 1 }, font = font or "num14", layer = layer, follow = follow }
   FX.floaters[#FX.floaters + 1] = f
   T.to(f, 0.18, { s = big and 1.4 or 1.15 }, "outBack")
   T.to(f, 0.15, { s = 1 }, "outQuad", 0.18)
-  T.to(f, 0.9, { y = y - 60 }, "outCubic")
+  T.to(f, 0.9, { dy = -60 }, "outCubic")
   T.to(f, 0.35, { a = 0 }, "inQuad", 0.6, function(o) o.dead = true end)
 end
 
@@ -93,10 +94,12 @@ function FX.drawFloaters(layer)
       local font = A.fonts[f.font]
       love.graphics.setFont(font)
       local w = font:getWidth(f.text)
+      local fx, fy = f.x, f.y
+      if f.follow then fx, fy = f.follow() end
       -- длинная надпись у края экрана не обрезается
-      local x = math.max(w / 2 + 6, math.min(A.W - w / 2 - 6, f.x))
+      local x = math.max(w / 2 + 6, math.min(A.W - w / 2 - 6, fx))
       love.graphics.push()
-      love.graphics.translate(x, f.y)
+      love.graphics.translate(x, fy + f.dy)
       love.graphics.scale(f.s)
       love.graphics.setColor(0, 0, 0, f.a * 0.8)
       love.graphics.print(f.text, -w / 2 + 2, -font:getHeight() / 2 + 2)
