@@ -333,6 +333,13 @@ function G.hitEnemy(s, r, c, amount, src)
   local was = card.v
   card.v = card.v - amount
   emit(s, { t = "ehit", row = r, col = c, n = amount, src = src })
+  -- зеркальный монстр: урон умения отражается в героя (не больше, чем монстр реально принял; броня гасит)
+  local edef = Enemies.list[card.id]
+  if src == "power" and edef and edef.mirror and not s.flags.noReflect and not s.over then
+    local back = math.min(amount, was)
+    emit(s, { t = "proc", item = "mirror", row = r, col = c, n = back })
+    G.damageHero(s, back, "mirror", { row = r, col = c })
+  end
   -- Руна кровососа: не больше 2 лечений за одно применение умения
   if src == "power" and G.mod(s, "powerLeech") > 0 and (s.flags.leech or 0) < 2 then
     s.flags.leech = (s.flags.leech or 0) + 1

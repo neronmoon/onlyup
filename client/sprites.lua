@@ -18,6 +18,9 @@ S.enemy = {
   ny_ginger = "ny_ginger", ny_slime = "ny_slime", ny_krampling = "ny_krampling", ny_snowball = "ny_snowball",
   ny_ice_zombie = "ny_ice_zombie_s", ny_frost_rat = "ny_frost_rat_s", ny_ice_skel = "ny_ice_skel_s", ny_frost_imp = "ny_frost_imp_s",
   ny_shaman = "ny_shaman_s", ny_soldier = "ny_soldier_s", ny_bear = "ny_bear_s", ny_golem = "ny_golem_s",
+  -- зеркальные (отражают урон умений): спрайты пака, перекрашенные в стекло/серебро
+  crystal_slime = { "swampy", { 0.6, 0.9, 1 } }, mirror_golem = { "orc_warrior", { 0.78, 0.88, 1 } },
+  mirror_shade = { "wogol", { 0.75, 0.9, 1 } }, ny_crystal = { "ny_snowball", { 0.7, 0.9, 1 } },
 }
 -- следы врагов (G.TRACES); sk_* — иконки пака pbarry «Skill Icons» (assets/icons)
 S.trace = { bones = "skull", spores = "sk_0_2", fog = "sk_1_5", trap = "floor_spikes", fire = "sk_2_1", seal = "sk_5_0", rubble = "weapon_spear" }

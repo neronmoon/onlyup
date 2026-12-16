@@ -631,7 +631,8 @@ local function zoneMarks(card, w, h, a) zoneGlow(card, w, h, a) end
 
 
 -- статусы: цвет и маленькая векторная иконка (капля яда, перечёркнутый глаз, луна, молния, щит)
-local ST_COL = { poison = { 0.32, 0.62, 0.2 }, blind = { 0.45, 0.33, 0.72 }, stealth = { 0.35, 0.45, 0.65 }, powerless = { 0.85, 0.45, 0.12 }, guard = { 0.45, 0.5, 0.58 }, chill = { 0.3, 0.6, 0.85 } }
+local ST_COL = { poison = { 0.32, 0.62, 0.2 }, blind = { 0.45, 0.33, 0.72 }, stealth = { 0.35, 0.45, 0.65 }, powerless = { 0.85, 0.45, 0.12 }, guard = { 0.45, 0.5, 0.58 }, chill = { 0.3, 0.6, 0.85 },
+  mirror = { 0.55, 0.72, 0.88 } }
 D.ST_COL = ST_COL
 local function statusIcon(k, x, y, r, a, col)
   col = col or { 1, 1, 1 }
@@ -660,6 +661,13 @@ local function statusIcon(k, x, y, r, a, col)
       local an = i * math.pi / 3
       lg.line(x - math.cos(an) * r, y - math.sin(an) * r, x + math.cos(an) * r, y + math.sin(an) * r)
     end
+  elseif k == "mirror" then
+    -- зеркало: ромб с бликом
+    lg.polygon("fill", x, y - r, x + r * 0.75, y, x, y + r, x - r * 0.75, y)
+    local bg = ST_COL.mirror
+    lg.setColor(bg[1], bg[2], bg[3], a)
+    lg.setLineWidth(math.max(1, r * 0.22))
+    lg.line(x - r * 0.3, y + r * 0.1, x + r * 0.15, y - r * 0.45)
   end
 end
 D.statusIcon = statusIcon
@@ -877,6 +885,7 @@ function D.card(card, o, pass)
   if vt and o.blind and card.kind == "enemy" then vt = "?" end
   local tfx = card.kind == "trace" and G.TRACES[card.id].fx
   local hasStatus = (card.kind == "enemy" and card.status) or ((tfx == "poison" or tfx == "blind" or tfx == "powerless" or tfx == "chill") and tfx) or nil
+  if not hasStatus and card.kind == "enemy" and G.Enemies.list[card.id] and G.Enemies.list[card.id].mirror then hasStatus = "mirror" end
   local sk = card.kind
   if card.kind == "trace" then sk = tfx == "dmg" and "enemy" or "trace" end
   if vt then

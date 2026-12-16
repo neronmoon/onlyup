@@ -319,6 +319,18 @@ function H.slide(e)
 end
 
 function H.proc(e)
+  if e.item == "mirror" then
+    -- зеркальный монстр отражает урон умения: блик на монстре и надпись над ним
+    local sp = spriteAt(e.row, e.col)
+    SND.play("proc", 0.8, 1.4)
+    if sp then
+      sp.flash = 1; T.to(sp, 0.3, { flash = 0 })
+      FX.burst("hit", sp.x, sp.y, 18, 36, { 0.75, 0.92, 1 })
+      FX.float("Отражено " .. e.n, sp.x, sp.y - 70, { 0.7, 0.9, 1 }, "ui14")
+    end
+    wait(0.12)
+    return
+  end
   if e.item == "chill" then FX.float("Холод: зелье вдвое слабее", V.hero.x, V.hero.y - 130, { 0.6, 0.85, 1 }, "ui14"); SND.play("deny", 0.5); wait(0.1); return end
   SND.play("proc", 0.7)
   V.invGlow[e.item] = 1
@@ -938,6 +950,7 @@ function V.tooltipFor(card)
       d = "Сила " .. v .. ". Агрессивный (скрещённые мечи на карте).\nШагнёшь на него — заплатишь " .. v .. " (сначала бронёй, остаток HP), убьёшь его и получишь " .. v .. " трофеев.\nОбойдёшь — ударит на " .. v .. ", если окажется " .. reach .. ", и уйдёт" .. (tr and (", оставив " .. tr) or "") .. "."
     end
     if card.status then d = d .. "\nЕго удар накладывает: " .. ST_INFO[card.status] end
+    if def and def.mirror then d = d .. "\nЗеркальный: урон, который наносят ему умения, отражается в героя (сначала бронёй, остаток HP). Подкуп не отражает." end
     d = d .. "\n\nСвоего урона у героя нет: монстра побеждаешь, расплачиваясь его силой."
     return def.name, d
   elseif card.kind == "boss" then
@@ -1535,6 +1548,7 @@ function V.infoSpec(info)
     if def.steal then line("Атака монстра: −" .. (2 * v) .. " золота вместо здоровья", CR_) end
     if def.burn then line("Атака монстра сжигает " .. def.burn .. " маны", CR_) end
     if def.grow then line("Пока виден, каждые 2 хода сила +1 (до +4)", CR_) end
+    if def.mirror then line("Зеркальный: урон умений отражается в героя", CR_) end
     line("+" .. trophies(v) .. " за победу", CB_)
     if def.reward == "maxhp" then line("+1 к макс. здоровью за победу", CB_) end
     local tr = def.leaves == "puddle" and "Ядовитая лужа" or (def.leaves and G.TRACES[def.leaves] and G.TRACES[def.leaves].name) or nil

@@ -141,7 +141,10 @@ H.powers.bribe = { name = "Подкуп", cost = 2, tip = "Золото реша
     if not b or s.hero.gold < b.v then return false end
     s.hero.gold = s.hero.gold - b.v
     G.emit(s, { t = "spend", cur = "gold", n = b.v })
+    -- подкуп — не удар: зеркальный монстр уходит, ничего не отражая
+    s.flags.noReflect = true
     G.hitEnemy(s, b.r, b.c, b.v, "power")
+    s.flags.noReflect = false
     return true end }
 H.powers.guard_pay = { name = "Стража", cost = 3, tip = "Казна превращается в броню: чем богаче, тем крепче.", desc = "+1 к броне за каждые 5 золота (до 8)",
   apply = function(s, G)

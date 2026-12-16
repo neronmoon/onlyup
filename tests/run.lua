@@ -641,6 +641,35 @@ test("new year: chill halves potions, toys hit twice, ice slides", function()
   eq(s.hero.gold, g0 + 5); eq(s.turn, t0 + 2)
 end)
 
+test("mirror monsters reflect power damage to the hero", function()
+  local s = G.new({ seed = 1 }); blank(s)
+  s.hero.hp, s.hero.maxHp, s.hero.armor = 20, 20, 1
+  s.board[2][1] = { kind = "enemy", id = "mirror_golem", v = 5, zone = "passive" }
+  s.board[2][3] = { kind = "enemy", id = "golem", v = 5, zone = "passive" }
+  -- урон умения: монстр слабеет, герой получает столько же (броня гасит первой)
+  G.hitEnemy(s, 2, 1, 2, "power")
+  eq(s.board[2][1].v, 3); eq(s.hero.armor, 0); eq(s.hero.hp, 19)
+  -- обычный монстр не отражает
+  G.hitEnemy(s, 2, 3, 2, "power")
+  eq(s.hero.hp, 19)
+  -- отражается не больше, чем монстр принял
+  G.hitEnemy(s, 2, 1, 10, "power")
+  eq(s.board[2][1].kind, "path"); eq(s.hero.hp, 16)
+  -- клинки и предметы не отражаются
+  s.board[2][1] = { kind = "enemy", id = "mirror_golem", v = 5, zone = "passive" }
+  G.hitEnemy(s, 2, 1, 2, "blade"); G.hitEnemy(s, 2, 1, 1, "item")
+  eq(s.board[2][1].v, 2); eq(s.hero.hp, 16)
+  -- подкуп убирает монстра без отражения
+  s.hero.power, s.hero.mana, s.hero.gold = "bribe", 10, 20
+  s.board[2][3] = filler()
+  G.act(s, { type = "power" })
+  eq(s.hero.gold, 18, "bribe paid"); eq(s.hero.hp, 16, "bribe reflects nothing")
+  -- каждый зеркальный монстр — в пулах своих этажей
+  local inPool = {}
+  for _, b in ipairs(G.Enemies.biomes) do for _, id in ipairs(b.pool) do inPool[id] = true end end
+  for id, d in pairs(G.Enemies.list) do if d.mirror then assert(inPool[id], id) end end
+end)
+
 test("dungeon never rolls gifts or new year monsters", function()
   for seed = 1, 20 do
     local s = G.new({ seed = seed })
