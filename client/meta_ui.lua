@@ -946,8 +946,14 @@ function MU.drawRewards()
       local k = s.lastHit
       D.hero({ x = cx - 48, y = cy + 6, sx = 0.6, sy = 0.6, rot = -0.32 }, G.Heroes.list[hid].name, hid)
       if k then
-        local card = { kind = k.kind == "boss" and "enemy" or k.kind, id = k.id, v = k.v, zone = k.zone }
-        if k.kind == "boss" or not (G.Enemies.list[k.id]) then card = { kind = "boss", id = k.id, name = k.name, v = k.v } end
+        -- карта создаётся один раз на экран: фаза анимации спрайта привязана к самой таблице карты
+        -- (новая таблица в каждом кадре — новая случайная фаза, анимация мелькала)
+        local card = rw.killerCard
+        if not card then
+          card = { kind = k.kind == "boss" and "enemy" or k.kind, id = k.id, v = k.v, zone = k.zone }
+          if k.kind == "boss" or not (G.Enemies.list[k.id]) then card = { kind = "boss", id = k.id, name = k.name, v = k.v } end
+          rw.killerCard = card
+        end
         if card.kind == "boss" then
           D.card(card, { x = cx + 48, y = cy - 4, sx = 0.6, sy = 0.6, rot = 0.14, narrow = true })
         else
