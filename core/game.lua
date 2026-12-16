@@ -349,13 +349,25 @@ function G.hitEnemy(s, r, c, amount, src)
   end
 end
 
--- кладёт клинок на случайную простую клетку впереди (не на монстра, сундук, предмет или портал)
+-- ряд поля r лежит до босса (святилища)? За ним — пустые клетки до конца этажа, туда ничего класть нельзя
+function G.beforeBoss(s, r)
+  return s.level.rowCursor - G.STORED_ROWS + r < s.level.rowsTotal
+end
+
+-- кладёт клинок на случайную простую клетку впереди (не на монстра, сундук, предмет или портал),
+-- только до босса и не в ряд, где клинок уже лежит
 local SPAWN_OK = { path = true, trace = true, toxin = true, gold = true, potion = true, mana = true, shield = true }
 function G.spawnBlade(s)
   local cells = {}
   for r = 2, G.STORED_ROWS do
-    for c = 1, G.COLS do
-      if s.board[r] and SPAWN_OK[s.board[r][c].kind] then cells[#cells + 1] = { r, c } end
+    if s.board[r] and G.beforeBoss(s, r) then
+      local hasBlade = false
+      for c = 1, G.COLS do if s.board[r][c].kind == "blade" then hasBlade = true end end
+      if not hasBlade then
+        for c = 1, G.COLS do
+          if SPAWN_OK[s.board[r][c].kind] then cells[#cells + 1] = { r, c } end
+        end
+      end
     end
   end
   if #cells == 0 then return end
@@ -398,7 +410,7 @@ function G.shuffleVisible(s)
   for r = 1, vr do
     for c = 1, G.COLS do
       local card = s.board[r][c]
-      if not isBoss(card) and card.kind ~= "none" then
+      if not isBoss(card) and card.kind ~= "none" and G.beforeBoss(s, r) then
         cells[#cells + 1] = { r, c }
         cards[#cards + 1] = card
       end
@@ -409,7 +421,7 @@ function G.shuffleVisible(s)
     local r, c = cells[i][1], cells[i][2]
     s.board[r][c] = cards[i]
     cards[i].lx = laneOf(s, r, c)
-    fitZone(cards[i], c)
+    G.fitZone(cards[i], c)
   end
   emit(s, { t = "shuffle" })
 end

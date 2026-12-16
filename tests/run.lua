@@ -109,6 +109,22 @@ test("novice bonus per hero", function()
   eq(M.isNovice(p, "poisoner"), true, "poisoner still novice")
 end)
 
+test("spawned blades and shuffles never go past the boss", function()
+  for seed = 1, 40 do
+    local s = G.new({ seed = seed }); blank(s)
+    local boss = { kind = "boss", id = "rat_king", v = 10, name = "B" }
+    s.board[2] = { boss, boss, boss }
+    s.board[3] = { G.PATH(), G.PATH(), G.PATH() }
+    s.board[4] = { G.PATH(), G.PATH(), G.PATH() }
+    s.level.rowsTotal = s.level.rowCursor - G.STORED_ROWS + 2 -- босс во 2-м ряду
+    for _ = 1, 5 do G.spawnBlade(s) end
+    G.shuffleVisible(s)
+    for r = 3, G.STORED_ROWS do
+      for c = 1, G.COLS do eq(s.board[r][c].kind, "path", "row " .. r .. " col " .. c .. " behind boss") end
+    end
+  end
+end)
+
 test("effect kill counts as victory", function()
   local s = G.new({ seed = 5 }); blank(s); s.items = {}
   G.addItem(s, "piggy")
