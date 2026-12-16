@@ -2,7 +2,7 @@
 -- Lua шлёт команду через print("@@lb:..."), JS кладёт ответ файлом lb_<имя>.txt в папку сохранений, здесь его подбираем.
 -- Работает только в веб-сборке; записывать результат можно только из Telegram (сервер проверяет подпись).
 local PL = require("client.platform")
-local L = { web = PL.web, tg = nil, uid = nil, boards = {}, onResult = nil }
+local L = { web = PL.web and require("edition").leaderboard, tg = nil, uid = nil, boards = {}, onResult = nil }
 
 local function split(s, sep)
   local t = {}

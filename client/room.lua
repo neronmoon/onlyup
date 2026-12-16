@@ -535,7 +535,8 @@ local function drawGuestsTab()
   end
 end
 
-local TABS = { { "items", "Вещи" }, { "finish", "Отделка" }, { "guests", "Гости" } }
+local TABS = { { "items", "Вещи" }, { "finish", "Отделка" } }
+if require("edition").guests then TABS[#TABS + 1] = { "guests", "Гости" } end
 
 function RM.draw()
   loadAtlas()

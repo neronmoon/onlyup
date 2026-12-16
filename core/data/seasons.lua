@@ -1,5 +1,6 @@
 -- Сезоны → уровни (башни) → сложности. Сезон — тема: свои типы этажей, монстры, предметы.
 -- Уровень — одна башня сезона. Сложность включает правила Восхождения разом.
+local E = require("edition")
 local S = {}
 
 -- сложности: asc — сколько ступеней G.ASCENSION действует
@@ -43,11 +44,19 @@ S.list = {
     shrine = { name = "Ёлка", bg = { { 0.08, 0.18, 0.14 }, { 0.2, 0.42, 0.26 } } },
     snow = true, sprite = "ak_tree", bg = { { 0.1, 0.16, 0.26 }, { 0.3, 0.42, 0.58 } } },
 }
-S.order = { "dungeon", "newyear" }
+-- сезоны этой версии игры (edition.lua): остальные определения лежат, но в игре их нет
+S.order = {}
+S.inEdition = {}
+for _, id in ipairs(E.seasons) do
+  assert(S.list[id], "edition.lua: нет сезона " .. id)
+  S.order[#S.order + 1] = id
+  S.inEdition[id] = true
+end
 -- открыты по умолчанию (сервер может прислать свой список)
-S.defaultOpen = { dungeon = true, newyear = true }
--- открыт ли сезон: список с сервера (open) или по умолчанию
-function S.isOpen(id, open) return ((open or S.defaultOpen)[id]) == true end
+S.defaultOpen = {}
+for _, id in ipairs(S.order) do S.defaultOpen[id] = true end
+-- открыт ли сезон: есть в этой версии и открыт по списку с сервера (open) или по умолчанию
+function S.isOpen(id, open) return S.inEdition[id] == true and ((open or S.defaultOpen)[id]) == true end
 
 function S.level(id) return S.levels[id or "tower"] or S.levels.tower end
 function S.seasonOf(levelId) return S.level(levelId).season end

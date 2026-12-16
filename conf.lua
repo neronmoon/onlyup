@@ -1,7 +1,9 @@
+local E = require("edition")
+
 function love.conf(t)
-  t.identity = "cardgame"
+  t.identity = E.identity
   t.version = "11.4"
-  t.window.title = "Глубины"
+  t.window.title = E.title
   t.window.width = 540
   t.window.height = 960
   t.window.resizable = true

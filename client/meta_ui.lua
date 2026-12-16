@@ -638,7 +638,7 @@ function MU.drawLb()
     lg.printf(t, 50, 380, A.W - 100, "center")
   end
   if not LB.web then
-    msg("Таблица лидеров работает в версии для Telegram.")
+    msg(require("edition").leaderboard and "Таблица лидеров работает в версии для Telegram." or "Таблица лидеров появится позже.")
   elseif not b or (b.loading and not b.rows) then
     msg("Загрузка…")
   elseif b.err and not b.rows then

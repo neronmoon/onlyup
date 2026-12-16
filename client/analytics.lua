@@ -27,7 +27,7 @@ local function send(kind, t)
 end
 
 function AN.init(enabled)
-  AN.on = PL.web and enabled
+  AN.on = PL.web and enabled and require("edition").analytics
   if not AN.on then return end
   AN.sid = string.format("s%x%04x", os.time(), love.math.random(0, 65535))
   send("session", {})

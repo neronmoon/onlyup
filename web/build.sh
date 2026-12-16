@@ -2,17 +2,29 @@
 # Веб-сборка (love.js, режим совместимости — без SharedArrayBuffer, подходит для GitHub Pages)
 set -e
 cd "$(dirname "$0")/.."
+# Версия: web/build.sh [friends|store] (по умолчанию friends).
+#   friends -> web/dist        (игра для друзей в Telegram)
+#   store   -> web/dist-store  (версия для App Store в Telegram — быстро тестировать; отдельный бот,
+#                               свои сохранения, без сервера, аналитики и отчётов об ошибках)
+EDITION=${1:-${EDITION:-friends}}
+case "$EDITION" in
+  friends) OUT=web/dist; ASSETS="assets/0x72 assets/icons assets/portal assets/room assets/seasons assets/heroes"
+           ATLASES="assets/room/atlas.png assets/room/atlas.txt assets/seasons/newyear/atlas.png assets/seasons/newyear/atlas.txt" ;;
+  store)   OUT=web/dist-store; ASSETS="assets/0x72 assets/icons assets/portal assets/room assets/heroes"
+           ATLASES="assets/room/atlas.png assets/room/atlas.txt" ;;
+  *) echo "неизвестная версия: $EDITION (friends | store)"; exit 1 ;;
+esac
+LOVE=web/game-$EDITION.love
 MEM=268435456
-OUT=web/dist
-rm -rf "$OUT" web/game.love
+rm -rf "$OUT" "$LOVE"
 # атласы из лицензированных паков не в git (.gitignore): без них Комната и новогодние уровни падают на телефоне
-for f in assets/room/atlas.png assets/room/atlas.txt assets/seasons/newyear/atlas.png assets/seasons/newyear/atlas.txt; do
+for f in $ATLASES; do
   [ -f "$f" ] || { echo "нет $f — соберите атласы (tools/build_room_atlas.py, tools/build_newyear_atlas.py) или возьмите из прошлой сборки"; exit 1; }
 done
 # love.js — это Lua 5.1, а не LuaJIT: goto, // и прочее из 5.2+ ломает игру в браузере на старте
-luac5.1 -p main.lua conf.lua sim/bot.lua $(find core client -name '*.lua') || { echo "синтаксис не Lua 5.1 — love.js не запустит"; exit 1; }
+luac5.1 -p main.lua conf.lua edition.lua sim/bot.lua $(find core client -name '*.lua') || { echo "синтаксис не Lua 5.1 — love.js не запустит"; exit 1; }
 [ -d web/node_modules/love.js ] || (cd web && npm i --no-save love.js@11.4.1)
-zip -9 -qr web/game.love main.lua conf.lua core client sim/bot.lua assets/0x72 assets/icons assets/portal assets/room assets/seasons assets/heroes -x '*.DS_Store'
+zip -9 -qr "$LOVE" main.lua conf.lua edition.lua core client sim/bot.lua $ASSETS -x '*.DS_Store'
 # шрифты урезаны до нужных символов: латиница, кириллица, знаки и всё, что встречается в текстах игры
 # (полные TTF — 1,4 МБ из 2,2 МБ данных игры, их качает каждый запуск)
 STAGE=web/.fonts
@@ -30,11 +42,13 @@ for f in assets/fonts/*.ttf; do
     --layout-features='*' --no-hinting --desubroutinize
 done
 for f in assets/fonts/*; do [ -f "$STAGE/$f" ] || cp "$f" "$STAGE/$f"; done
-(cd "$STAGE" && zip -9 -qr ../game.love assets/fonts)
+echo "return \"$EDITION\"" > "$STAGE/edition_id.lua"
+(cd "$STAGE" && zip -9 -qr "../$(basename "$LOVE")" assets/fonts edition_id.lua)
 rm -rf "$STAGE"
-node web/node_modules/love.js/index.js -c -t "Glubiny" -m $MEM web/game.love "$OUT"
+node web/node_modules/love.js/index.js -c -t "Glubiny" -m $MEM "$LOVE" "$OUT"
 rm -rf "$OUT/theme"
-sed "s/__MEM__/$MEM/" web/index.html > "$OUT/index.html"
+sed -e "s/__MEM__/$MEM/" -e "s/__EDITION__/$EDITION/" web/index.html > "$OUT/index.html"
+[ "$EDITION" = friends ] || perl -pi -e "s|<title>Глубины</title>|<title>Глубины · $EDITION</title>|" "$OUT/index.html"
 # открыть FS для JS (синхронизация сохранений из index.html)
 perl -0pi -e 's/window\.addEventListener\("beforeunload",function\(event\)\{FS\.syncfs\(false/Module.__FS=FS;window.addEventListener("beforeunload",function(event){FS.syncfs(false/' "$OUT/love.js"
 grep -q "Module.__FS=FS" "$OUT/love.js" || { echo "FS patch failed"; exit 1; }

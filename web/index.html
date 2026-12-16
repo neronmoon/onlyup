@@ -168,7 +168,9 @@
     } catch (e) {}
   }
   // аналитика: события игры на сервер (server/leaderboard/src/analytics.js); только с боевого адреса
-  var AN_ON = location.hostname === 'vkrasnoperov.me' || (function () { try { return localStorage.getItem('anDev') === '1'; } catch (e) { return false; } })();
+  // версия игры (web/build.sh): аналитика и отчёты об ошибках — только у версии для друзей
+  var EDITION = '__EDITION__';
+  var AN_ON = EDITION === 'friends' && (location.hostname === 'vkrasnoperov.me' || (function () { try { return localStorage.getItem('anDev') === '1'; } catch (e) { return false; } })());
   function anId() {
     try {
       var id = localStorage.getItem('anId');
@@ -202,7 +204,8 @@
     an(JSON.stringify({ kind: 'error', msg: msg }));
   }
   // поделиться результатом: Telegram — выбор чата, иначе системное меню или буфер обмена
-  var SHARE_URL = 'https://t.me/onlydowngame_test_bot';
+  // у каждой версии свой бот: store — отдельный, для тестов версии для App Store
+  var SHARE_URL = EDITION === 'store' ? 'https://t.me/Onlyupstoretestgame' : 'https://t.me/onlydowngame_test_bot';
   function share(text) {
     try {
       if (tg && tg.initData && tg.openTelegramLink) {

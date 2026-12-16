@@ -4,7 +4,8 @@
 -- Работает только в веб-сборке; запись — только из Telegram (сервер проверяет подпись).
 local PL = require("client.platform")
 local R = require("core.data.room")
-local NET = { web = PL.web, rooms = {}, pulled = false }
+local E = require("edition")
+local NET = { web = PL.web and E.net, rooms = {}, pulled = false }
 local app, PF
 
 local function split(s, sep)
