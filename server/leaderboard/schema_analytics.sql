@@ -10,3 +10,7 @@ CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT,
 CREATE INDEX IF NOT EXISTS runs_day ON runs (day);
 CREATE TABLE IF NOT EXISTS steps (pid TEXT NOT NULL, step TEXT NOT NULL, at INTEGER, PRIMARY KEY (pid, step));
 CREATE TABLE IF NOT EXISTS item_stats (item TEXT PRIMARY KEY, offered INTEGER DEFAULT 0, taken INTEGER DEFAULT 0, runs_with INTEGER DEFAULT 0, wins_with INTEGER DEFAULT 0);
+-- ошибки клиентов (Lua и JS): одна строка на подпись, игрока и день, повторы — в n
+CREATE TABLE IF NOT EXISTS errors (sig TEXT NOT NULL, pid TEXT NOT NULL, day TEXT NOT NULL, first_at INTEGER, last_at INTEGER, n INTEGER DEFAULT 1,
+  msg TEXT, platform TEXT, device TEXT, ver TEXT, scene TEXT, PRIMARY KEY (sig, pid, day));
+CREATE INDEX IF NOT EXISTS errors_day ON errors (day);

@@ -87,6 +87,12 @@ async function load() {
     [pct(wins, runs), "забегов с победой"], [pct(d.totals.tg, d.totals.players), "игроков из Telegram"],
   ].map((t) => '<div class="tile"><b>' + t[0] + "</b><span>" + t[1] + "</span></div>").join("") + "</div>";
   h += '<p class="note">D1 — доля новых игроков, вернувшихся на следующий день; D7 — ровно через неделю. Считаются только те, у кого этот день уже наступил. Сессия — от входа до последнего события (пинг раз в 2 минуты).</p>';
+  // ошибки клиентов за неделю: подпись, сколько раз, у скольких игроков; по клику — полный текст с трассировкой
+  if (d.errors && d.errors.length) h += '<h2>Ошибки игры за 7 дней</h2><p class="note">Подпись — первая строка ошибки. Нажмите на строку, чтобы увидеть полный текст последнего случая.</p>' +
+    d.errors.map((e) => '<details style="margin:4px 0"><summary><span class="err">' + esc(e.sig) + "</span> — " + n0(e.n) + " раз, игроков: " + n0(e.players) +
+      ", " + esc(e.devices || "?") + ", последняя " + new Date(e.last_at).toLocaleString("ru") + "</summary><pre style=\"white-space:pre-wrap;font-size:12px\">" + esc(e.msg || "") +
+      "\n\nверсии сборки: " + esc(e.vers || "") + "</pre></details>").join("");
+  else if (d.errors) h += '<h2>Ошибки игры за 7 дней</h2><p class="note">Ошибок нет.</p>';
   // по дням
   h += "<h2>Игроки по дням</h2>" + bars(D, [{ name: "Играли", cls: "bar", values: D.map((x) => (dau[x] || {}).n || 0) }, { name: "Новые", cls: "bar2", values: D.map((x) => (np[x] || {}).n || 0) }], { short: (s) => s.slice(5) });
   h += "<h2>Время в забегах по дням, минут</h2>" + bars(D, [{ name: "Минут в забегах", cls: "bar", values: D.map((x) => ((pt[x] || {}).play || 0) / 60) }], { short: (s) => s.slice(5), h: 140, extra: (i) => "<br>Забегов: " + n0((pt[D[i]] || {}).runs || 0) });

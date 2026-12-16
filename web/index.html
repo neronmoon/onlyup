@@ -192,6 +192,15 @@
       fetch(LB_API + '/ev', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e), keepalive: true }).catch(function () {});
     } catch (err) { console.error(err); }
   }
+  // ошибки игры — на сервер (таблица «Ошибки игры» в docs/stats.html); одна и та же не чаще раза в 10 с
+  var errSent = {};
+  function reportErr(msg) {
+    msg = String(msg).slice(0, 3000);
+    var k = msg.slice(0, 200), now = Date.now();
+    if (errSent[k] && now - errSent[k] < 10000) return;
+    errSent[k] = now;
+    an(JSON.stringify({ kind: 'error', msg: msg }));
+  }
   // поделиться результатом: Telegram — выбор чата, иначе системное меню или буфер обмена
   var SHARE_URL = 'https://t.me/onlydowngame_test_bot';
   function share(text) {
@@ -235,6 +244,7 @@
   }
   function bridge(text) {
     if (text.indexOf('PERF') === 0) { (window.__perf = window.__perf || []).push(text); }
+    if (text.indexOf('LUA ERROR') === 0) { DEBUG = true; showErr(text); reportErr(text); }
     if (text.indexOf('@@') !== 0) { console.log(text); return; }
     var cmd = text.slice(2);
     if (cmd === 'sync') syncSave();
@@ -267,7 +277,7 @@
       }
     }
   };
-  // ошибки видны на экране (на телефоне консоли нет): только с ?perf, иначе — короткое сообщение
+  // ошибки видны на экране (на телефоне консоли нет): только с ?perf, иначе — короткое сообщение; ошибка Lua — всегда
   var DEBUG = /[?&](perf|bench)/.test(location.search), errs = [];
   function showErr(t) {
     if (!DEBUG) return;
@@ -282,9 +292,10 @@
   }
   window.onerror = function (msg, src, line) {
     showErr('JS: ' + msg + (src ? ' @ ' + String(src).split('/').pop() + ':' + line : ''));
+    reportErr('JS: ' + msg + (src ? ' @ ' + String(src).split('/').pop() + ':' + line : ''));
     loading.style.display = 'flex'; loading.textContent = 'Ошибка загрузки. Перезапустите.';
   };
-  window.addEventListener('unhandledrejection', function (e) { showErr('Promise: ' + (e.reason && (e.reason.message || e.reason))); });
+  window.addEventListener('unhandledrejection', function (e) { var m = 'Promise: ' + (e.reason && (e.reason.message || e.reason)); showErr(m); reportErr(m); });
   // замер браузера: сколько кадров в секунду даёт сам requestAnimationFrame, без игры
   if (DEBUG) (function () {
     var d = document.createElement('div');

@@ -1,5 +1,6 @@
 // Аналитика «Глубин»: события игры (сессии, забеги, шаги новичка, выбор предметов) и сводка для дашборда.
 // POST /onlyup-api/ev    {initData?, anon?, kind, ...}  — без ответа по сути, ошибки молча
+//   kind: session | step | run | error {msg, scene?} | ping
 // GET  /onlyup-api/stats  (заголовок X-Stats-Key)     — сводка за 30 дней для docs/stats.html
 const DAY = 86400000;
 const day = (t) => new Date(t).toISOString().slice(0, 10);
@@ -50,6 +51,14 @@ export async function handleEvent(req, env, verifyTelegram) {
         q.push(db.prepare("INSERT INTO item_stats (item, offered, taken, runs_with, wins_with) VALUES (?1,1,?2,0,0) " +
           "ON CONFLICT(item) DO UPDATE SET offered=offered+1, taken=taken+?2").bind(id, id === m[2] ? 1 : 0));
     }
+  } else if (b.kind === "error") {
+    // ошибка клиента (Lua или JS): одна строка на (подпись, игрок, день), повторы считаются в n
+    const msg = String(b.msg == null ? "" : b.msg).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").slice(0, 3000);
+    if (!msg) return { error: "msg" };
+    const sig = msg.split("\n").find((l) => l.trim() && !/^(LUA ERROR|JS|Promise):?\s*$/.test(l.trim())) || msg;
+    q.push(db.prepare("INSERT INTO errors (sig, pid, day, first_at, last_at, n, msg, platform, device, ver, scene) VALUES (?1,?2,?3,?4,?4,1,?5,?6,?7,?8,?9) " +
+      "ON CONFLICT(sig, pid, day) DO UPDATE SET n=n+1, last_at=?4, msg=?5, ver=?8, scene=?9").bind(
+      sig.slice(0, 300), pid, today, now, msg, str(b.platform, 16), str(b.device, 16), str(b.ver, 16), str(b.scene, 24)));
   } else if (b.kind !== "ping") return { error: "kind" };
   await db.batch([...touch, ...q]);
   return { ok: 1 };
@@ -84,6 +93,11 @@ export async function handleStats(env, days = 30) {
     all("SELECT tower, diff, COUNT(*) AS n, SUM(won) AS won, AVG(floor) AS floor FROM runs WHERE day>=?1 AND tower<>'' GROUP BY tower, diff ORDER BY tower, diff", from),
     all("SELECT day, SUM(play_s) AS play, COUNT(*) AS runs FROM runs WHERE day>=?1 GROUP BY day ORDER BY day", from),
   ]);
+  // ошибки клиентов за 7 дней: подпись (первая строка), сколько раз и у скольких игроков, свежий текст с трассировкой
+  const errors = await all("SELECT sig, SUM(n) AS n, COUNT(DISTINCT pid) AS players, MAX(last_at) AS last_at, " +
+    "GROUP_CONCAT(DISTINCT device) AS devices, GROUP_CONCAT(DISTINCT ver) AS vers, " +
+    "(SELECT e2.msg FROM errors e2 WHERE e2.sig=e.sig ORDER BY e2.last_at DESC LIMIT 1) AS msg " +
+    "FROM errors e WHERE day>=?1 GROUP BY sig ORDER BY last_at DESC LIMIT 50", day(now - 7 * DAY)).catch(() => []);
   const newIn = (await one("SELECT COUNT(*) AS n FROM players WHERE first_day>=?1", from)).n;
-  return { at: now, days, totals, newIn, dau, newp, ret, sess, funnel, floors, causes, heroes, items, platforms, modes, levels, playtime };
+  return { at: now, days, totals, newIn, dau, newp, ret, sess, funnel, floors, causes, heroes, items, platforms, modes, levels, playtime, errors };
 }
