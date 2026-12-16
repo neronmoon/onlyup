@@ -89,21 +89,21 @@ end
 
 function FX.drawFloaters(layer)
   for _, f in ipairs(FX.floaters) do
-    if f.layer ~= layer then goto continue end
-    local font = A.fonts[f.font]
-    love.graphics.setFont(font)
-    local w = font:getWidth(f.text)
-    -- длинная надпись у края экрана не обрезается
-    local x = math.max(w / 2 + 6, math.min(A.W - w / 2 - 6, f.x))
-    love.graphics.push()
-    love.graphics.translate(x, f.y)
-    love.graphics.scale(f.s)
-    love.graphics.setColor(0, 0, 0, f.a * 0.8)
-    love.graphics.print(f.text, -w / 2 + 2, -font:getHeight() / 2 + 2)
-    love.graphics.setColor(f.color[1], f.color[2], f.color[3], f.a)
-    love.graphics.print(f.text, -w / 2, -font:getHeight() / 2)
-    love.graphics.pop()
-    ::continue::
+    if f.layer == layer then
+      local font = A.fonts[f.font]
+      love.graphics.setFont(font)
+      local w = font:getWidth(f.text)
+      -- длинная надпись у края экрана не обрезается
+      local x = math.max(w / 2 + 6, math.min(A.W - w / 2 - 6, f.x))
+      love.graphics.push()
+      love.graphics.translate(x, f.y)
+      love.graphics.scale(f.s)
+      love.graphics.setColor(0, 0, 0, f.a * 0.8)
+      love.graphics.print(f.text, -w / 2 + 2, -font:getHeight() / 2 + 2)
+      love.graphics.setColor(f.color[1], f.color[2], f.color[3], f.a)
+      love.graphics.print(f.text, -w / 2, -font:getHeight() / 2)
+      love.graphics.pop()
+    end
   end
 end
 
