@@ -776,10 +776,15 @@ end
 local ST_ORDER = { "poison", "blind", "powerless", "chill", "stealth", "guard" }
 for _, k in ipairs(PACK_ST) do ST_ORDER[#ST_ORDER + 1] = k end
 
+-- припасы показывают то, что реально дадут в этом забеге (бонусы предметов, холод), а не базовое число
+local PICK = { potion = true, mana = true, shield = true, gold = true, toxin = true, blade = true, heart = true }
 local function valueText(card, shownV)
   local k = card.kind
   if card.loot then return nil end
-  if k == "enemy" or k == "boss" or k == "potion" or k == "mana" or k == "shield" or k == "gold" or k == "toxin" or k == "blade" or k == "heart" then
+  if PICK[k] and D.state then
+    return tostring(G.pickValue(D.state, { kind = k, v = shownV or card.v }))
+  end
+  if k == "enemy" or k == "boss" or PICK[k] then
     return tostring(shownV or card.v)
   end
   if k == "trace" and G.TRACES[card.id].fx and G.TRACES[card.id].fx ~= "slide" then return tostring(card.v) end

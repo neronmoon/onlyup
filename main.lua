@@ -208,6 +208,22 @@ local function startRun()
     locked = (not app.allOpen) and M.lockedItems(app.profile) or nil,
     novice = (not PF.readonly) and M.isNovice(app.profile, heroId) })
   AN.startRun(app.state, (not PF.readonly) and M.isNovice(app.profile, heroId))
+  -- SHOT_ITEMS=id,id: выдать герою предметы; SHOT_PICKUPS=shield:5,potion:3: положить припасы в первые клетки
+  if PF.readonly and os.getenv("SHOT_ITEMS") then
+    for id in os.getenv("SHOT_ITEMS"):gmatch("[^,]+") do G.addItem(app.state, id) end
+  end
+  if PF.readonly and os.getenv("SHOT_PICKUPS") then
+    local i = 0
+    for kind, v in os.getenv("SHOT_PICKUPS"):gmatch("(%a+):(%d+)") do
+      i = i + 1
+      local card = app.state.board[1][i]
+      if card then
+        local lx = card.lx
+        for k in pairs(card) do card[k] = nil end
+        card.kind, card.v, card.lx = kind, tonumber(v), lx
+      end
+    end
+  end
   -- SHOT_ENEMIES=id,id: для скриншотов поставить на поле нужных монстров (заменяет первые карты)
   if PF.readonly and os.getenv("SHOT_ENEMIES") then
     local ids, tmpl, slots = {}, nil, {}

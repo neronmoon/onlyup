@@ -17,6 +17,21 @@ local function blank(s)
   s.level.rowsTotal = 999
 end
 
+test("pickup cards show the value they will really give", function()
+  local s = G.new({ seed = 7 })
+  local card = { kind = "shield", v = 5 }
+  eq(G.pickValue(s, card), 5)
+  G.addItem(s, "rivets")
+  eq(G.pickValue(s, card), 7)
+  s.hero.armor = 0
+  G.addItem(s, "rivets")
+  local before = s.hero.armor
+  local shown = G.pickValue(s, card)
+  G.setArmor(s, card.v + G.mod(s, "shieldBonus"), "shield")
+  eq(s.hero.armor, shown)
+  assert(before ~= shown)
+end)
+
 test("no duplicate cards in a row", function()
   local function check(s)
     for r = 1, G.STORED_ROWS do

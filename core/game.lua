@@ -1170,6 +1170,27 @@ function G.canAfford(s, o)
 end
 
 ---------------------------------------------------------------- ход
+-- Сколько реально даст карта-припас с учётом предметов и состояний (то же, что в applyCard).
+-- Число на карте и в описании берётся отсюда: щит 5 при «+3 к щитам» показывается как 8.
+function G.pickValue(s, card)
+  local k, v = card.kind, card.v
+  if not v or not s or not s.hero then return v end
+  if k == "potion" then
+    local amt = v + G.mod(s, "potionBonus") - (G.asc(s, 5) and 1 or 0)
+    if (s.hero.st.chill or 0) > 0 and amt > 1 then amt = math.ceil(amt / 2) end
+    if amt > 0 then amt = amt + G.mod(s, "healBonus") end
+    return math.max(0, amt)
+  elseif k == "mana" then return v + G.mod(s, "manaBonus")
+  elseif k == "heart" then return v + G.mod(s, "heartBonus")
+  elseif k == "shield" then return v + G.mod(s, "shieldBonus")
+  elseif k == "gold" then return math.max(0, v + G.mod(s, "goldBonus")) * (1 + G.mod(s, "goldMult"))
+  elseif k == "toxin" then return v * (1 + G.mod(s, "toxinMult"))
+  elseif k == "blade" then
+    return v + G.mod(s, "bladeBonus") + G.mod(s, "bladePerCurse") * G.curseCount(s) + (G.mod(s, "bladePerPoison") > 0 and s.hero.st.poison or 0)
+  end
+  return v
+end
+
 local function applyCard(s, card, col)
   local h = s.hero
   local k = card.kind

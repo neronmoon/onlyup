@@ -29,6 +29,7 @@ for k, d in pairs(G.STATUSES) do statusNames[k] = d.name; statusColors[k] = d.co
 ---------------------------------------------------------------- состояние вида
 function V.start(s)
   V.s = s
+  D.state = s   -- числа на картах-припасах считаются с бонусами этого забега
   D.season = s.season
   local sd = G.Seasons.season(s.season)
   V.snow = (sd.snow or sd.fx ~= nil) and V.snowOn ~= false
@@ -1683,26 +1684,26 @@ function V.infoSpec(info)
   elseif k == "toxin" then
     sp.title, sp.type = "Ядовитая лужа", "Ловушка"
     call(P.value, "Яд")
-    line("Яд +" .. card.v, CR_)
+    line("Яд +" .. G.pickValue(V.s, card), CR_)
     line(ST_INFO.poison, CS_)
   elseif k == "potion" then
     sp.title, sp.type = "Зелье здоровья", "Припас"; call(P.value, "Лечение")
-    line("+" .. card.v .. " к здоровью", CB_); line("Не выше максимума", CS_)
+    line("+" .. G.pickValue(V.s, card) .. " к здоровью", CB_); line("Не выше максимума", CS_)
   elseif k == "heart" then
     sp.title, sp.type = "Сердце", "Припас"; call(P.value, "Макс. здоровье")
-    line("+1 к максимуму здоровья", CB_)
+    line("+" .. G.pickValue(V.s, card) .. " к максимуму здоровья", CB_)
   elseif k == "mana" then
     sp.title, sp.type = "Зелье маны", "Припас"; call(P.value, "Мана")
-    line("+" .. card.v .. " маны", CB_); line("Мана копится для умения героя", CS_)
+    line("+" .. G.pickValue(V.s, card) .. " маны", CB_); line("Мана копится для умения героя", CS_)
   elseif k == "shield" then
     sp.title, sp.type = "Щит", "Припас"; call(P.value, "Броня")
-    line("Броня становится " .. card.v, CB_); line("Старая броня не суммируется", CS_)
+    line("Броня становится " .. G.pickValue(V.s, card), CB_); line("Старая броня не суммируется", CS_)
   elseif k == "gold" then
     sp.title, sp.type = "Золото", "Припас"; call(P.value, "Золото")
-    line("+" .. card.v .. " золота", CB_); line("Тратится у Торговца", CS_)
+    line("+" .. G.pickValue(V.s, card) .. " золота", CB_); line("Тратится у Торговца", CS_)
   elseif k == "blade" then
     sp.title, sp.type = "Клинок", "Припас"; call(P.value, "Урон")
-    line(card.v .. " урона всем видимым монстрам", CB_)
+    line(G.pickValue(V.s, card) .. " урона всем видимым монстрам", CB_)
   elseif k == "item" then
     local def = G.Items.list[card.id]
     sp.title, sp.titleCol = def.name, RARITY_COL[def.rarity] or CW_
