@@ -8,6 +8,16 @@ local SN = { flakes = {}, on = true, last = 0, born = setmetatable({}, { __mode 
   pos = setmetatable({}, { __mode = "k" }), crumbs = {}, slow = 0, low = false }
 local GROW_DELAY, GROW_TIME = 2.5, 22   -- через сколько секунд покоя снег начинает копиться и за сколько дорастает до полной шапки
 local N_BACK, N_FRONT = 70, 14
+-- вид частиц сезона (seasons fx): snow — снег с шапками на картах; sparks — искры магии, всплывают и мерцают;
+-- embers — угольки, летят вверх; ash — пепел, медленно падает
+SN.style = "snow"
+local STYLES = {
+  snow   = { dir = 1,  speed = 1,   col = { 0.92, 0.96, 1 },   col2 = { 0.92, 0.96, 1 },   tw = 0,   size = 1 },
+  sparks = { dir = -1, speed = 0.45, col = { 1, 0.86, 0.45 },  col2 = { 0.75, 0.6, 1 },    tw = 1,   size = 0.8 },
+  embers = { dir = -1, speed = 0.8, col = { 1, 0.55, 0.2 },    col2 = { 1, 0.82, 0.35 },   tw = 0.6, size = 0.75 },
+  ash    = { dir = 1,  speed = 0.35, col = { 0.62, 0.6, 0.62 }, col2 = { 0.4, 0.38, 0.42 }, tw = 0,   size = 0.9 },
+}
+local function st() return STYLES[SN.style] or STYLES.snow end
 
 local function newFlake(front, y)
   return {
@@ -30,9 +40,11 @@ function SN.update(dt)
   if #SN.flakes == 0 then SN.reset() end
   local t = love.timer.getTime()
   for _, f in ipairs(SN.flakes) do
-    f.y = f.y + f.v * dt
+    local S0 = st()
+    f.y = f.y + f.v * dt * S0.dir * S0.speed
     f.x = f.x + math.sin(t * 0.8 + f.ph) * 12 * dt + 6 * dt
     if f.y > A.H + 10 then f.y = -10; f.x = love.math.random() * A.W end
+    if f.y < -12 then f.y = A.H + 8; f.x = love.math.random() * A.W end
     if f.x > A.W + 10 then f.x = -10 end
   end
   -- шапки растут, пока карта лежит на месте
@@ -62,10 +74,14 @@ function SN.wants()
 end
 
 local function drawFlakes(front, a)
-  for _, f in ipairs(SN.flakes) do
+  local S0 = st()
+  local t = love.timer.getTime()
+  for i, f in ipairs(SN.flakes) do
     if f.front == front then
-      lg.setColor(0.92, 0.96, 1, (front and 0.85 or 0.55) * (a or 1))
-      lg.circle("fill", f.x, f.y, f.r)
+      local c = (i % 3 == 0) and S0.col2 or S0.col
+      local tw = 1 - S0.tw * 0.5 * (1 + math.sin(t * 3 + f.ph * 3))
+      lg.setColor(c[1], c[2], c[3], (front and 0.85 or 0.55) * (a or 1) * tw)
+      lg.circle("fill", f.x, f.y, f.r * S0.size)
     end
   end
 end
@@ -104,7 +120,7 @@ end
 
 -- шапка снега на верхнем крае карты (o — как у D.card: x, y, sx, rot)
 function SN.cap(card, o, w, h)
-  if not SN.on then return end
+  if not SN.on or SN.style ~= "snow" then return end
   SN.see(card)
   -- карта едет (поле сдвигается вниз) — снег осыпается, отсчёт покоя заново
   local p = SN.pos[card]

@@ -1,0 +1,271 @@
+pal a #040814
+pal b #040c1a
+pal c #1a3139
+pal d #162931
+pal e #13242e
+pal f #0d1a27
+pal g #081524
+pal h #070e1c
+pal i #1c3343
+pal j #b9f4ff
+pal k #e9fafd
+pal l #aaecff
+pal m #8bdaf9
+pal n #638aa3
+pal o #273d54
+pal p #182f39
+pal q #020f26
+pal r #6b97b7
+pal s #0a1228
+pal t #122232
+pal u #172b3c
+pal v #102c38
+pal w #0e2730
+pal x #0f2a35
+pal y #0c2228
+pal z #0e2333
+pal A #0c1f2d
+pal B #071220
+pal C #0b152b
+pal D #0b122a
+pal E #4485ad
+pal F #63b0cd
+pal G #224346
+pal H #0b1c29
+pal I #0c172f
+pal J #2f5c56
+pal K #274d4d
+pal L #1d383e
+pal M #0e1d2d
+pal N #2b6190
+pal O #081626
+pal P #33665e
+pal Q #12353d
+pal R #091b28
+pal S #14355b
+pal T #0d1b35
+pal U #1e4870
+pal V #f8fcfe
+pal W #3c776d
+pal X #154742
+pal Y #154345
+pal Z #0d1d37
+pal 0 #2e6392
+pal 1 #0f253f
+pal 2 #0e2036
+pal 3 #2772a3
+pal 4 #264b4d
+pal 5 #25484b
+pal 6 #397266
+pal 7 #2a545a
+pal 8 #19524e
+pal 9 #164a48
+pal ! #12373d
+pal @ #112f3a
+pal # #0c1831
+pal $ #1b3544
+pal % #133240
+pal ^ #5ba4c5
+pal & #1d3c45
+pal * #27625b
+pal ( #133a40
+pal ) #83ecf9
+pal - #57cefa
+pal _ #c6f5f8
+pal = #b7cde0
+pal + #214050
+pal [ #143e43
+pal ] #143c41
+pal { #225a52
+pal } #0e213c
+pal ; #1e84b3
+pal : #cafaf9
+pal , #0e223c
+pal < #112a46
+pal > #102843
+pal / #3a80ac
+pal ? #143254
+pal | #122e4c
+pal ~ #c2d7ea
+pal А #2a537d
+pal Б #a5c0d5
+pal В #132a4e
+pal Г #13264a
+pal Д #1c3a60
+pal Е #122346
+pal Ж #112042
+pal З #101b3e
+pal И #070110
+pal Й #142d4d
+pal К #223e64
+pal Л #424374
+pal М #232b47
+pal Н #1a3552
+pal О #233f65
+pal П #1f3b5f
+pal Р #25446b
+pal С #1e3659
+pal Т #234269
+pal У #1d3856
+pal Ф #213b61
+pal Х #274771
+pal Ц #203d62
+pal Ч #25456c
+pal Ш #1e3c56
+pal Щ #234066
+pal Ъ #24133c
+pal Ы #26466d
+pal Ь #274a6e
+pal Э #2a4e77
+pal Ю #2d537e
+pal Я #2f5480
+pal а #2f5681
+pal б #2c4f7a
+pal в #294b73
+pal г #e0e4ed
+pal д #1f385e
+pal е #223c62
+pal ж #2d5278
+pal з #315984
+pal и #325c86
+pal й #627b92
+pal к #98bdda
+pal л #7897ac
+pal м #7491a5
+pal н #69849c
+pal о #68829d
+pal п #6b86a2
+pal р #244169
+pal с #657f98
+pal т #668099
+pal у #809fb6
+pal ф #93b6ca
+pal х #8cafc9
+pal ц #87a8bd
+pal ч #6f8aa2
+pal ш #c7c9d0
+pal щ #dcdee4
+pal ъ #ebf0f5
+pal ы #726f9d
+pal ь #305783
+pal э #396788
+pal ю #84a5b8
+pal я #caccd1
+pal α #d3d5dc
+pal β #cdd0d5
+pal γ #d6d8de
+pal δ #78a2bf
+pal ε #b3edff
+pal ζ #6e8a96
+pal η #7a9bb4
+pal θ #8daebd
+pal ι #7593a3
+pal κ #8ab4d7
+pal λ #89d6f7
+pal μ #315b71
+pal ν #82a2b6
+pal ξ #bcebfe
+pal ο #89aac0
+pal π #96bcd2
+pal ρ #a3c6dd
+pal ς #294772
+pal σ #26446e
+pal τ #284471
+pal υ #335d8b
+pal φ #6f8cad
+pal χ #356290
+pal ψ #305674
+pal Α #89bad1
+pal Β #94c1da
+pal Γ #5475a0
+pal Δ #25436d
+pal Ε #2e527f
+pal Ζ #24466a
+pal Η #498db7
+pal Θ #7badc7
+pal Ι #85adc9
+pal Κ #91b5ce
+pal Λ #2b4a77
+pal Μ #9fd9ed
+pal Ν #346177
+pal Ξ #a3cadf
+pal Ο #8ebfd5
+pal Π #2f5582
+pal Ρ #3a77a5
+pal Σ #507dba
+pal Τ #5284c0
+pal Υ #244d70
+pal Φ #85d0f1
+pal Χ #3772a2
+pal Ψ #86d5f8
+pal À #5f9dc1
+pal Á #afe7fa
+pal Â #4688b1
+pal Ã #2f6696
+pal Ä #4180a7
+pal Å #5ba1bf
+pal Æ #152f4b
+................................................................................................................................
+................................................................................................................................
+................................................................................................................................
+................................................................................................................................
+.........aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........
+......aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbccddeddddefghbbbbbbbbbbbbbbbbbbbbijjjjkkklmmnoooofffffffffffffffmaaa......
+.....abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbfedpddeeeddeefghhhbbbbbbbbbbqqqqqqqqjjkkklmmnnooooffbbrbbbbbbbbbbbbfffba.....
+.....asbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsftfudvwxyzyiyxfABChDbsbsbsbsqqEFFFEFEFljklmmnnooofffbsbsbsbsbsbsbsbsbsbsba.....
+.....absbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbGdtfAyvyvyzHilfyzgIhDbsbsbsbqqFEFEEEEEEEmmmnnooooffbsbsbsbsbsbsbsbsbsbsbsbsa.....
+....absbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsJKLugMgryxyzfzilfzfMBChsbsbqqqFFEFEEEENENEnnnooooOFbbsbsbsbsbsbsbsbsbsbsbsbsbsa....
+....asbsbsrsbsbsbsbsbsbsbsbsbsbsbsbsbsbsbsJPJJGQyABMfxyzfziklfRABChDbsqqEFEEEENNSNSSSSOOooooOOTUUUbsbsbsbsbsbsbsbsbsrsbsbsba....
+....absbsbsbsbVbsbsWsbsbsbsbsbsbsbsbsbsbPJJJJXYwzgMgzyZOTgfmlfTgIhDhsqFEFEEN0UU12OOOOOOOOOOOO333jlUbiiiiiiiiffsbsbsbsbsbsbsa....
+....asbsbsG4GGLG5P6WWWPJ4KK7K5bsbsbrPW66JJX8X9!@HMBIgTOTg#fmmmf#BChOqFEESSqT1i$$%F^^3^3^3333U33jllllllllllllmmfsbsbsbsbsbsba....
+....aK&i$G555G&GKJ6*WWP7K4KKK5&pui57P66P89999Y(vzIII#TTT###fllfIIOO)^SSOOOq-)_=+i2____)^^^^^^3llklllllllllllllmffssssssssssa....
+....a4&ii&([]!Q!Y8{{*{89Y[YYY]$uucG98{{899YYY[!}TIII#####IIfmmmbO)^_^3U3U3C;;;:)-,C___^^^^U^U3lmmmnmnmnnnmnnmmmlmffssssssssa....
+....a[Qv@Q!r(Q@Q[9{{{{8Y[[[Y[(@xzv!Y88889Y[YY<1Z#ICCI###IIIfmlm^)_^3^3^3^3q2i+;;;-q___^^^^^U^3Unooooooooooooonmmlmmffssssssa....
+....a]@vv@Q!Q@@@(Y88{89[((][]Q@zzxQ[9889Y[<<<>1Z#CCCIIIIIICObmo_^^333333333//i$i1;q^3^U^U33333UUooTTTTbffffffnoonmmmmfsssssa....
+....a(vxx@@Q@@v@!Y9?88Y]!!(((@vzzx@]9999|<>><1}TICCCCIIICOO))_^3^3^333^333^3~//АTqq^^3^U^3333U3UUTTTTFassssssfffnonmmmfssssa....
+....a!vzxv,11}}}1<????|>11>>>1xzzz@>|??|<>1>>,}#ICDDCCCCO)^_^^3333333333333333/3UUU^3^3333U3U3UUUUTTTTOassssssssfБfnnmmfsssa....
+....a1ВZГ}В}В}Г}В<S|Д|S>В1В1В}ГTЕTВ>S|S<?1В1В}Г#ЖDЗDЗCЗO)_^3^333^333^333^333^3333U33^333333U3UUUUTTTTTSSasЗsЗsЗsЗsЗffmlfЗsЗa....
+....aВZЕTГ}ВVГZГ}?<?|S>В}В}В}ВZЕ#Е}В>?<?1В}В}ГTЖCЗDЗDЗO)_3ИD33333333333333333333UTU3U3U3UUUUUUTUTTTTTTOSOasЗsЗsЗsЗsifnmmfЗsa....
+....a}ГTЕZГZГTЕTВ1?>S>Й}ВZВ}ВZГ#Ж#Г}Й>?1V}ГZГTЕCЗsЗsЗO^333333333333333333333333333UU3U3UUUUUUTUTTTTTTSSSSSasЗsЗsiiiklomlfsЗa....
+....aГTЕ#ЕTГTЕ#ЕZВ1В>V,ГZГZГZЕTЖIЖZГ,В1ВZГTЕTЖIЗDЗsЗsЗbTT3UUUUUUUUUUUUUUUUUUUUUUUUTTU=UUUUUTTTTTTTTTTSSNSSOasiiikllmoffnmfsa....
+....aZЕ#Ж#Е#Е#Ж#ЕZВ}В}ВZЕTЕTЕ#ЕIЖIЕZВ}ВrЕTЖ#ЖIЖDЗsЗsЗsЗbbTTTTTTTTTTTTTTTTTTTTTTTTTTTUUUTUTTTTTTTUTUTNSNNNSSSakllmmmofsЗfmfЗa....
+....aЕ#ЖIЖ#Ж#ЖIЖ#ЕZК}ГZЕ#Е#Е#ЖIЖCЖVЕrГZГ#ЖVЖIЗDЗsЗsЗsЗsЗsИЛVkМVММVkМVММVkМVММVkМVММDTTTTTTTTUTUTUUUSSNNNSNSSmmmmmmofsЗsЗfЗsa....
+....a#VIЖIЖIЖIЖНОПРСТУЕIЖIФУТПХЦЧШЩНЕTЕ#ЖIЗDЗlЗsЗsЗsЗrЗsЗИМkММkММkММkММkММkММkММkММЪDTTTTEFEEUNTTTNSNNNNNSNSOlmmmofsЗsЗsЗsЗa....
+....aЖЖЗЗЖЗЗЗФОТЧЫЧЩЩЦФФКРЬЭЮЯаЮбвЬгТРЫвVбЮЮбвЧКСЗЗЗЗЗЗЗrИМkЪЪЪЪЪkЪЪЪЪЪkЪЪЪЪЪkЪЪЪЪЪЪЪDTTEFEEEENSSSSNNNNNNNSNSnmmofЗЗЗЗЗЗЗЗЗa....
+....aЖЗЗЗЗЗдКТЧЫЧРЩеККЩРвжзиййизжVввЭЮикlлллмниажжVзйопнйИММЪЪЪЪЪkЪЪЪЪЪЪЪЪЪЪЪЪЪЪDDDDDИИEFEFEENNSSlmmNNNNNNNSNOmoaЗЗЗЗЗЗЗЗЗЗa....
+....aЗЗVЗдФЩРЫЫРТОееКрвжзVоннсиажжЮзтмуlффхцVVlнчлцшщъVVVИММЪЪЪЪЪЪЪЪЪЪЪЪЪЪЪыыыыыыИИИИИEEEEEENNNSlkmlnNNNNNNNSSOOOaЗЗЗЗЗЗЗЗЗa....
+....aЗЗЗдКТРЫЧРЩКККТЬжьйнччнсиаЮэзтмюфяαβшхюлллуфγъVllVVVММЪЪЪЪЪЪЪЪЪЪDDыыыыыыыыЛЪИFEEEEEEEENNNNSmmmmmmmNNNNNNSNSδaЗЗЗЗЗЗЗЗЗa....
+....aЗЗVКТРРРрКККЩЧвЮинчччнйиааэεζуфβγγlшхюηVухβъVVVVVVщθЪМЪЪЪЪЪDDыkыыыыыыЛkЛЛЪЪEEEENENNNNNNSSSOOnonmmmmmNNNSNSSOSaЗЗЗЗЗЗЗЗa....
+....aЗдКЩрТЩКееКрЬбзспччιтизаьиζεθшαγγβфlуκккlгVVVVVVVуйiЪЪDDDDыыыыkЛЛЛkЛЪЪkFEENEENNNNSSNNNSSSSOOOOnonmmlmmNNSNSSδaiiiiiifЗa....
+....aдеОЩОКФФФКРвЮитпчпчλμаазйVνξяαγβфοюjιуοπщVVVъгρκждЗИЪDИkИИыkЛЛkEEEkNENkNNNNNNNNNNSOOSOSOOOOOOOSOnonnmmmSSSSOllllllllnfa....
+....aФςеVдσдτКбЭυипVφтχμλψЬжйΑΒθkβшфхVηζειοVαщгγπупlВΓΓΓИИИИkИИEkEEkENENNNNNNNNNNNNNNNNSOOOOOkmmпONSNSSnnnmmmmSSOOlmmmmnofВa....
+....aσдΔдΔдτЩΕЭυиптпиχЮЬλΖΗΘΑΒΒβkεΙιζйΙζενΚπшlοлχΛВВВВВВВИИEkEEENENENNNNNNNNNNNNNNSSSSSSOOOOOmmmпΜпSSNSSSnnonmnSOOnmmmoffВЗa....
+....aЗВЗВСτЩΕЭυиχυχьυЭьΝmlΒΑΞΞΞΟjΒδrrrй:lνοцηпзτВВВВВВВВqEEEENENNNNNNNNNNNNSNS=SNSSOOOOOOOaoonmmmooONSNNNSSSnnnmmOOnmofЗВЗВa....
+....aВЗВЗτЩΕЭυзχзυжΠвΠVΖlΒΙΞΒΒΙ:lΑ0ΗΡrδjεζйΖНVВВВВВВВВВqENNNNNNNSNNNSSSSSSSOOOOOOOOaaalaaaЗffonmmmOOOSSNNNNNOSOnnnOOofЗВЗВΓa....
+....aЗΓΓΣΣΣΤΤΤΤΤьвΕХΕЩΥΘjεεΟΑΑΘΦΦΦΦΧΗrΘlΦΨ0ВUaВВВВВВВВВaSOOONSNSNSNSOOOOOOБaaaalaaaЗВijfВЗВЗВffnmmmOSSNNNNNNNSNOOOOOaЗВЗΓΓВa....
+....aΓВςΛΕьииизЯΣΣЧΕЩlΘVεεΒδrΗΧÀэÀэΧΡΗÁΨmnВUВВaВВВВВВВВВaaaaOOOOOOOOaaaalaaВВВilfВΓВЗВfВЗВЗВЗВLfnmnпSNNNNNNNSNSSOSOδaВΓΓВВВa....
+....aВςΛΕЯΠΠЯΕlΛΛбμЩ^ΗΟΘjlÀΧÂÃÃАÃАΧАE0nonoUUUВВaВВВВВВВВВВВВaaaaaalaВВВilfВВВВijfВВΓВВВВВВВВВLjjΜnmmjпNNNNNNNNNSSOOδaΓВВВВВa....
+....aτΛбΕΕΕбΛΛΛΛбμmÂΗΘΘΗÀÀэÀÃÃΥÃЭVÃNUUВUВUВUВknВaВВВВВВВВВВВВВВВВilfВВВilfВВВВВfВВВВΓΓВВВВВВВfпппonmmoSNSNSNSNSSSSSOOaВВВВВa....
+....aςΛΛΛΛΛςςςΛΛШШΦΡ^Η^ÂÃÃ0UUU0UNВUUUUUUUUÃUUmnraВВВВВВВВВВВВВВВВijfВВВijfВВВВВВВВВВВВΓВВВВВВΓffпoonmOSNNSNNNSNSSSSOδaВВВВВa....
+....aςΛςςττВτςΛШEÂΨΨÂEÃÄ0NVNUUqВВВВВВUВUUUВUkmnraВВВВВВВВВВВВВВВВВfВВВВВfВВВВВВВВВВВВВВΓΓΓΓΓΓВВВffffnmSNNNNNNNSSSSOmδaВВ=ВВa....
+....aττВВВВВςΛУEÅEmΨΨÄÄNÃUUВВqВqВВВВUВUВUUUВlmnqВaВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВLLjjjпmSNNNNNNNNSNSSOkmfifВВa....
+....aВВВВВВτΛНEVEEλmμUUUВВВВqqqqqqqВqВqВВUВmoooqraВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВВLjjjΜjΜnmNSNNNS=SNSSOOnmmlnffa....
+....aВВВВВτςÆÄÅÄÄÄVonnUВUВВqqqqqqqqqqqВqUUUВВqВqqqaВВВВВВВВВВВВВВВВВВВВВВВВκκκκκκκκκκκκκκκκκκВfппппппomONNNNNNNSSSSOOnmmmmna....
+....aВВВВВτÆÄÄÄÄÃÃВUВВqВqВqqqqqqqqqqqqqВВUВUВUВВqraВВВВВВВВВВВВВВВВВВВВκκκκκκκ_κκκκκκκκκκκκκκκκffooooNSSNENSSSSSSSOOOOnooffa....
+....aВВВВВτ<ÄÃÃÃÃUÃUUВВqВqqqqqqaaaqqqqqВUUUUUВUВВqВaВВВВВВВВВВВВВВκκκκκκκκκrrrrrrrrr~rrrrrrrrκκκκffaENEEEEENSNNSSOOOOOaffκκa....
+....aκκκκκκaUÃUÃUUВUВВqqqqqqqaarrraaaaqВВUВUВUВВqqraκκκκκκκκκκκκκκκκκκκrrrrrrrrrrrrrrrrrrrrrrrrLLjjjΜEEENENNSNSSOOOOOOaκκκκa....
+....aκκκκκκbÃUÃUUUUВВqqqqqqqaΣΣΣΣΣΣΣΣΣaВUВUUUВUВВqqqaκκκκκκκκκκκκκrrrrrrrrrΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣrLjjjjΜΜΜпEENENNSSOOOOOOaκrrrra....
+....arrrrrraUÃUUUUВВqqqqqqaaΣΣΣΣΣΣΣΣΣΣaqВUВUВUВВВВqrarrrrrrrrrrrrrrrrrrΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣfпoпппoooNNENNSSOOmOOOOarrrrra....
+....arrrrrbÃÃÃÃUUВВqqqqqqaΣΣΣΣΣΣΣΣΣΣΣΣΣaВВUВUUUВUВВqВarrrrrrrrrrrrΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣffooooNNSESNSNSSOOlOOarrΣΣΣΣa....
+....aΣΣΣΣΣbÃUÃUUВВВqqqqqaΣΣΣΣΣΣΣΣΣΣΣΣΣΣaqВВUВUВUВВqqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣLLLaNNNNNESNSNSSOOOnmlfΣΣΣΣΣΣa....
+....aΣΣΣΣΣaUÃUÃUUВВqqqqaΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣaqUВUВUВUВВqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣLLjjjΜEEEEENNNNS=OOOOOnmmffΣΣΣΣa....
+....aΣΣΣΣΣaUUÃUUВВqqqqaΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣaВВВВUВUВВqqqqaΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣLjjΜjΜΜΜпEENNNNSSOOOOOOOnomnfΣΣΣa....
+.....aΣΣΣbÃUÃUUUUВВqqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣaqВUUUВUВВqqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣfпoпппoooNEENNNSSSOOOOOafffnofΣa.....
+.....aΣΣΣaUÃUUUUВВqqqqaΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣaqВВUВUВВqqqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣLLffooooNNNENNSSSSOOOOOaΣΣΣΣffΣΣa.....
+.....aΣΣΣbÃUÃUUВВqqqqaΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣaВUUUUUВВqqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣLLjjjΜNNENNEENNNNSSOOOOOOaΣΣΣΣΣΣΣΣa.....
+......aaaaUÃUUВВВВqqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣaВВUВUВВqqqraΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣΣLjjΜΜΜΜΜпEENENNNNSSOOOOOOaΣΣΣΣΣΣaaa......
+.........aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........
+................................................................................................................................
+................................................................................................................................
+................................................................................................................................
+................................................................................................................................

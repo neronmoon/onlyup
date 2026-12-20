@@ -9,6 +9,9 @@ local Seasons = require("core.data.seasons")
 
 local G = {}
 G.Items, G.Enemies, G.Heroes, G.Seasons = Items, Enemies, Heroes, Seasons
+G.RNG = RNG
+local Packs = require("core.data.packs")
+G.Packs = Packs
 
 G.COLS = 3
 G.STORED_ROWS = 4      -- в памяти 4 ряда вперёд (4-й — «туман»)
@@ -83,6 +86,11 @@ function G.mod(s, key)
     if b.mods and b.mods[key] then sum = sum + b.mods[key] end
   end
   if s.bless and s.bless[key] then sum = sum + s.bless[key] end
+  -- правила башни и сезона (сезонные паки): постоянные моды на весь забег
+  local L = G.levelDef(s)
+  if L.mods and L.mods[key] then sum = sum + L.mods[key] end
+  local SD = Seasons.list[L.season or "dungeon"]
+  if SD and SD.mods and SD.mods[key] then sum = sum + SD.mods[key] end
   return sum
 end
 
@@ -108,9 +116,48 @@ local function fire(s, hook, ctx)
     local h = b.hooks and b.hooks[hook]
     if h then h(s, ctx, 1, G) end
   end
+  -- правила башни (сезонные паки)
+  local L = G.levelDef(s)
+  local lh = L.hooks and L.hooks[hook]
+  if lh then lh(s, ctx, 1, G) end
+  local SD = Seasons.list[L.season or "dungeon"]
+  local sh = SD and SD.hooks and SD.hooks[hook]
+  if sh then sh(s, ctx, 1, G) end
   return ctx
 end
+
+-- снять броню / ману (кислота, высасывание и т.п.); не ниже 0
+function G.loseArmor(s, n, src)
+  local h = s.hero
+  n = math.min(n, h.armor)
+  if n <= 0 then return 0 end
+  h.armor = h.armor - n
+  emit(s, { t = "armor", n = -n, total = h.armor, src = src })
+  return n
+end
+function G.loseMana(s, n, src)
+  local h = s.hero
+  n = math.min(n, h.mana)
+  if n <= 0 then return 0 end
+  h.mana = h.mana - n
+  emit(s, { t = "mana", n = -n, src = src })
+  return n
+end
 G.fire = fire
+
+-- надпись для игрока (клиент: над героем или над картой row/col). opts: color, row, col, sound
+function G.note(s, text, opts)
+  opts = opts or {}
+  emit(s, { t = "note", text = text, color = opts.color, row = opts.row, col = opts.col, sound = opts.sound })
+end
+
+-- положить карту на поле (с анимацией появления)
+function G.setCard(s, r, c, card)
+  card.lx = c
+  if G.fitZone then G.fitZone(card, c) end
+  s.board[r][c] = card
+  emit(s, { t = "spawn", row = r, col = c })
+end
 
 function G.addItem(s, id)
   local def = Items.list[id]
@@ -353,6 +400,7 @@ function G.hitEnemy(s, r, c, amount, src)
     local dead = { kind = "enemy", id = card.id, v = was }
     fire(s, "onEffectKill", { card = dead, v = was, src = src, row = r, col = c })
     if not s.over then fire(s, "onKill", { card = dead, row = r, col = c, src = src }) end
+    if edef and edef.onKilled and not s.over then edef.onKilled(s, dead, { by = "effect", row = r, col = c, src = src }, G) end
   end
 end
 
@@ -531,8 +579,10 @@ function G.rollItem(s, opts)
     if ok and def.unique and itemCount(s, id) > 0 then ok = false end
     if ok and opts.exclude and opts.exclude[id] then ok = false end
     if ok and s.locked and s.locked[id] then ok = false end
-    -- тематические предметы — только в своём сезоне
+    -- тематические предметы — только в своём сезоне; level — только в своей башне; pool = false — не выпадают сами (их выдаёт механика)
     if ok and def.season and def.season ~= (s.season or "dungeon") then ok = false end
+    if ok and def.level and def.level ~= s.tower then ok = false end
+    if ok and def.pool == false then ok = false end
     if ok then pool[#pool + 1] = id end
   end
   table.sort(pool) -- детерминизм независимо от порядка pairs
@@ -580,7 +630,28 @@ local function makeEnemy(s)
     pool = {}
     for _, eid in ipairs(biome.pool) do if not Enemies.list[eid].late then pool[#pool + 1] = eid end end
   end
+  -- без повторов подряд: недавно выпавшие виды пропускаем, пока в пуле есть другие
+  s.recentEnemies = s.recentEnemies or {}
+  local recent, keep = s.recentEnemies, G.ALLOW_REPEATS and 0 or math.max(0, math.min(3, #pool - 2))
+  if keep > 0 then
+    local fresh = {}
+    for _, eid in ipairs(pool) do
+      local seen = false
+      for k = math.max(1, #recent - keep + 1), #recent do if recent[k] == eid then seen = true end end
+      if not seen then fresh[#fresh + 1] = eid end
+    end
+    if #fresh > 0 then pool = fresh end
+  end
+  -- и не тот, что уже стоит на поле: два одинаковых монстра на экране — только если других нет
+  if not G.ALLOW_REPEATS and s.board then
+    local on, fresh = {}, {}
+    for _, row in ipairs(s.board) do for _, c in pairs(row) do if type(c) == "table" and c.kind == "enemy" then on[c.id] = true end end end
+    for _, eid in ipairs(pool) do if not on[eid] then fresh[#fresh + 1] = eid end end
+    if #fresh > 0 then pool = fresh end
+  end
   local id = RNG.pick(s.rng, pool)
+  recent[#recent + 1] = id
+  if #recent > 6 then table.remove(recent, 1) end
   local def = Enemies.list[id]
   local v = RNG.int(s.rng, 1, G.ENEMY_RAND) + math.floor(s.level.depth * G.ENEMY_SCALE) + (def.bonus or 0)
   if s.level.depth >= 3 and RNG.chance(s.rng, G.asc(s, 4) and 0.25 or 0.12) then v = v + 2 end
@@ -626,6 +697,22 @@ G.TRACES = {
 -- вредные следы (для Плаща следопыта); кости и лужи яда — полезный ресурс для сборок
 G.HARMFUL_TRACE = { dmg = true, blind = true, powerless = true, chill = true, slide = true }
 
+-- сезонные паки: свои следы, виды карт, черты боссов и статусы героя
+G.CARD_KINDS = {}   -- kind -> { name, cat, desc(card), make(s, G), apply(s, card, col, G) }
+G.BOSS_TRAITS = {}  -- trait -> { turn(s, boss, r, G), onHit(s, boss, G) }
+G.STATUSES = {}     -- name -> { name, desc, good, color }
+for _, pack in ipairs(Packs.list) do
+  for id, t in pairs(pack.traces or {}) do assert(not G.TRACES[id], "след " .. id); G.TRACES[id] = t end
+  for k, d in pairs(pack.cards or {}) do d.kind = k; d.season = pack.id; G.CARD_KINDS[k] = d end
+  for k, d in pairs(pack.traits or {}) do G.BOSS_TRAITS[k] = d end
+  for k, d in pairs(pack.statuses or {}) do G.STATUSES[k] = d end
+end
+local function traceHarmful(def)
+  if def.harmful ~= nil then return def.harmful end
+  return G.HARMFUL_TRACE[def.fx or ""] == true or (G.STATUSES[def.fx or ""] ~= nil and not G.STATUSES[def.fx].good)
+end
+G.traceHarmful = traceHarmful
+
 function G.traceFor(s, card)
   local def = Enemies.list[card.id]
   local id = def and def.leaves
@@ -668,10 +755,19 @@ genCard1 = function(s, allowEnemy)
     { "heart", 0.6 },
     { "trophy_chest", d >= 3 and 1.5 or 0 },
     -- Подарки — только в сезонах, где они есть
-    { "gift", Seasons.season(s.season).snow and (3 + G.mod(s, "giftWeight")) or 0 },
+    { "gift", Seasons.season(s.season).gifts and (3 + G.mod(s, "giftWeight")) or 0 },
     { "curse_chest", d >= 2 and 1.5 or 0 },
   }
+  -- свои карты башни (сезонные паки): вес из levels[id].cards, мод "<kind>Weight" добавляет
+  local LC = G.levelDef(s).cards
+  if LC then
+    local ks = {}
+    for k in pairs(LC) do ks[#ks + 1] = k end
+    table.sort(ks)
+    for _, k in ipairs(ks) do w[#w + 1] = { k, math.max(0, LC[k] + G.mod(s, k .. "Weight")) } end
+  end
   local kind = RNG.weighted(s.rng, w)
+  if G.CARD_KINDS[kind] then return G.CARD_KINDS[kind].make(s, G) end
   if kind == "enemy" then return makeEnemy(s) end
   if kind == "gold" then return { kind = "gold", v = depthValue(s, 2, 4, 2) } end
   if kind == "potion" then return { kind = "potion", v = depthValue(s, 2, 4, 2) } end
@@ -790,6 +886,18 @@ local function startLevel(s, idx)
     end
     local pool = {}
     for _, b in ipairs(own) do if not s.flags.bossesSeen[b.id] then pool[#pool + 1] = b end end
+    if #pool == 0 then
+      -- свои этого этажа уже были: любой невиданный босс других этажей этой башни (кроме финального)
+      local seenIds = {}
+      for _, bid in ipairs(L.biomes) do
+        for _, id in ipairs(Enemies.biomes[Enemies.biomeIdx[bid]].bosses) do
+          if not seenIds[id] and id ~= L.final and not s.flags.bossesSeen[id] then
+            seenIds[id] = true
+            for _, b in ipairs(Enemies.bosses) do if b.id == id then pool[#pool + 1] = b end end
+          end
+        end
+      end
+    end
     if #pool == 0 then pool = own end
     bossDef = RNG.pick(s.rng, pool)
     s.flags.bossesSeen[bossDef.id] = true
@@ -1069,6 +1177,12 @@ local function applyCard(s, card, col)
     local v = card.v
     emit(s, { t = "attack", col = col, v = v, id = card.id })
     local dmg = v
+    local edef0 = Enemies.list[card.id]
+    -- своё поведение монстра (сезонный пак): цена боя
+    if edef0 and edef0.onStep then
+      local d2 = edef0.onStep(s, card, col, G)
+      if d2 then dmg = math.max(0, d2) end
+    end
     -- Удар из тени: из Скрытности атака героя бесплатна
     -- …но удар раскрывает героя: Скрытность пропадает после атаки
     local revealed = false
@@ -1089,6 +1203,7 @@ local function applyCard(s, card, col)
     local edef = Enemies.list[card.id]
     if edef and edef.reward == "maxhp" and not s.over then G.addMaxHp(s, 1) end
     fire(s, "onKill", { card = card, col = col })
+    if edef and edef.onKilled and not s.over then edef.onKilled(s, card, { by = "step", row = 1, col = col }, G) end
     if revealed then h.st.stealth = 0; emit(s, { t = "status", status = "stealth", n = 0, total = 0 }) end
   elseif k == "boss" then
     local naked = h.armor == 0
@@ -1107,6 +1222,7 @@ local function applyCard(s, card, col)
     end
     if card.trait == "venom" and not s.over then G.addStatus(s, "poison", math.floor(card.v / 2)) end
     if card.trait == "chill" and not s.over then G.addStatus(s, "chill", 3) end
+    if G.BOSS_TRAITS[card.trait] and G.BOSS_TRAITS[card.trait].onHit and not s.over then G.BOSS_TRAITS[card.trait].onHit(s, card, G) end
     if not s.over then
       h.trophies = h.trophies + card.v
       s.stats.bosses = s.stats.bosses + 1
@@ -1136,7 +1252,7 @@ local function applyCard(s, card, col)
   elseif k == "heart" then G.addMaxHp(s, card.v + G.mod(s, "heartBonus"))
   elseif k == "shield" then G.setArmor(s, card.v + G.mod(s, "shieldBonus"), "shield")
   elseif k == "gold" then G.addGold(s, math.max(0, card.v + G.mod(s, "goldBonus")) * (1 + G.mod(s, "goldMult")), "gold")
-  elseif k == "trace" and G.HARMFUL_TRACE[G.TRACES[card.id].fx or ""] and G.mod(s, "traceGold") > 0 then
+  elseif k == "trace" and traceHarmful(G.TRACES[card.id]) and G.mod(s, "traceGold") > 0 then
     -- Плащ следопыта: вредные следы (капкан, пламя, туман, печать) дают золото вместо эффекта
     G.addGold(s, 3 * G.mod(s, "traceGold"), "trace")
   elseif k == "toxin" then G.addStatus(s, "poison", card.v * (1 + G.mod(s, "toxinMult")))
@@ -1148,6 +1264,9 @@ local function applyCard(s, card, col)
     elseif def.fx == "dmg" then G.damageHero(s, card.v, "trap", nil)
     elseif def.fx == "poison" then G.addStatus(s, "poison", card.v * (1 + G.mod(s, "toxinMult")))
     elseif def.fx == "trophy" then h.trophies = h.trophies + card.v; emit(s, { t = "trophy", n = card.v })
+    elseif def.apply then
+      local r = def.apply(s, card, G)
+      if r then return r end
     elseif def.fx == "slide" then return "slide"
     elseif def.fx then G.addStatus(s, def.fx, card.v) end
   elseif k == "gift" then
@@ -1162,6 +1281,12 @@ local function applyCard(s, card, col)
     local dmg = card.v + G.mod(s, "bladeBonus") + G.mod(s, "bladePerCurse") * G.curseCount(s) + (G.mod(s, "bladePerPoison") > 0 and s.hero.st.poison or 0)
     for _ = 1, 1 + math.min(2, G.mod(s, "bladeRepeat")) do G.damageVisibleEnemies(s, dmg, "blade") end
   elseif k == "item" then G.addItem(s, card.id)
+  elseif G.CARD_KINDS[k] then
+    -- свой вид карты (сезонный пак)
+    local r = G.CARD_KINDS[k].apply(s, card, col, G)
+    fire(s, "onPickCard", { kind = k, col = col, card = card })
+    if r then return r end
+    return
   elseif k == "shrine" then
     return "shrine"
   elseif k == "chest" or k == "merchant" or k == "trophy_chest" or k == "curse_chest" then
@@ -1222,7 +1347,12 @@ local function enemyPhase(s)
             end
             if edef.burn and h.mana > 0 and not s.over then G.addMana(s, -math.min(h.mana, edef.burn), "burn") end
             if card.status and not s.over then G.enemyStatus(s, card.status, card.v) end
-            s.board[r][c] = G.traceFor(s, card)
+            if edef.onAttack and not s.over then edef.onAttack(s, card, r, c, G) end
+            if s.board[r][c] ~= card then
+              -- поведение монстра уже заменило его карту
+            else
+              s.board[r][c] = G.traceFor(s, card)
+            end
             emit(s, { t = "trace", row = r, col = c })
           end
         end
@@ -1259,6 +1389,8 @@ local function enemyPhase(s)
       elseif tr == "melt" and h.armor > 0 then
         h.armor = h.armor - 1
         emit(s, { t = "armor", n = -1, total = h.armor, src = "boss" })
+      elseif G.BOSS_TRAITS[tr] and G.BOSS_TRAITS[tr].turn then
+        G.BOSS_TRAITS[tr].turn(s, b, r, G)
       end
       break
     end
@@ -1275,6 +1407,18 @@ local function enemyPhase(s)
         end
       end
     end)
+  end
+  -- свои поведения монстров (сезонные паки), пока монстр виден
+  if not s.over then
+    local acting = {}
+    G.forVisibleEnemies(s, function(card, r, c)
+      local d = Enemies.list[card.id]
+      if d and d.onTurn then acting[#acting + 1] = { card, r, c, d } end
+    end)
+    for _, a in ipairs(acting) do
+      if s.over then break end
+      if s.board[a[2]][a[3]] == a[1] then a[4].onTurn(s, a[1], a[2], a[3], G) end
+    end
   end
   -- тотемы: соседние монстры (вплотную, включая диагонали) +1 за ход, не больше +3 к исходной силе
   local totems = {}
@@ -1304,7 +1448,9 @@ local function statusTick(s)
     end
     st.poison = math.max(0, st.poison - 1 - G.mod(s, "poisonDecay"))
   end
-  for _, name in ipairs({ "stealth", "blind", "powerless", "guard", "chill" }) do
+  local names = { "stealth", "blind", "powerless", "guard", "chill" }
+  for k, d in pairs(G.STATUSES) do if not d.noDecay then names[#names + 1] = k end end
+  for _, name in ipairs(names) do
     if (st[name] or 0) > 0 then
       local extra = (name == "blind" and G.mod(s, "blindDecay")) or (name == "powerless" and G.mod(s, "powerlessDecay")) or 0
       st[name] = math.max(0, st[name] - 1 - extra)

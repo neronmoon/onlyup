@@ -13,6 +13,8 @@
 - `luajit tests/run.lua` — тесты ядра, гонять после любой правки core/.
 - `love . --infotest` — описания всех карт строятся без ошибок.
 - `luajit tests/client_smoke.lua` — смоук клиента с заглушкой LÖVE.
+- `love . --textfit` (и `EDITION=store`) — тексты: не вылезают за рамки, не налезают друг на друга, контраст и размер (client/textfit.lua); должно быть 0 нарушений, `TEXTFIT_DUMP=1` сохраняет проверенные экраны в папку сохранений.
+- Игру для скриншотов запускать без окна: `tools/headless.sh love . <флаги>` (невидимый sway); `tools/shot.sh <башня> <этаж> <папка>` — забег и Комната башни.
 - `luajit sim/run.lua <runs> <hero> <depth> [power]` — баланс ботом (env: CG_TOWER, CG_DIFF, CG_UPG=max, CG_MODE=endless). Правки баланса сравнивать с прогоном до правки.
 
 ## Ограничения
@@ -21,7 +23,7 @@
 - `identity = "cardgame"` у friends не менять — у друзей пропадут сохранения.
 - Атласы Комнаты и новогодних монстров не в git (лицензионные паки): tools/build_room_atlas.py, tools/build_newyear_atlas.py. Без них веб-сборка падает.
 - На Linux (Mesa/Asahi) холсты карт без MSAA — иначе пурпурные.
-- Арт, имена и тексты — свои; чужие франшизы не копировать.
+- Арт, имена и тексты — свои; чужие франшизы не копировать — это для store. Сезонные паки friends (core/data/seasons/: magic — Гарри Поттер, void — Warhammer 40k, dragons — «Четвёртое крыло») для своего круга и делаются по канону: настоящие монстры, предметы и места из книг; в store паки не попадают.
 
 ## Сборка и выкладка
 - `web/build.sh [friends|store]` → web/dist, web/dist-store.

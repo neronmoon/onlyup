@@ -37,6 +37,14 @@ S.boss = {
   ny_yeti = { "ny_yeti_s" }, ny_leshy = { "ny_leshy_s" }, ny_frost_troll = { "ny_frost_troll_s" }, ny_ice_giant = { "ny_ice_giant_s" },
   ny_nutcracker = { "ny_nutcracker_s" }, ny_ginger_giant = { "ny_ginger_giant_s" }, ny_blizzard_king = { "ny_blizzard_king_s" },
   ny_ice_lord = { "ny_ice_lord_s" }, ny_krampus = { "ny_krampus_s" },
+  -- заглушки до ручного арта (assets/hand/src/h_<id>)
+  lich = { "big_demon", { 0.55, 0.8, 1 } },
+  ny_wolf = { "ny_yeti_s", { 0.62, 0.62, 0.7 } }, ny_baba_yaga = { "ny_leshy_s", { 0.95, 0.72, 0.6 } },
+  ny_vodyanoy = { "ny_frost_troll_s", { 0.5, 0.85, 0.7 } }, ny_kikimora = { "ny_leshy_s", { 0.6, 0.95, 0.55 } },
+  ny_ice_spider = { "ny_ice_giant_s", { 0.7, 0.9, 1 } }, ny_ice_worm = { "ny_frost_troll_s", { 0.8, 0.9, 1 } },
+  ny_snow_queen = { "ny_ice_lord_s", { 0.85, 0.9, 1 } }, ny_ice_wyrm = { "ny_ice_giant_s", { 0.6, 0.8, 1 } },
+  ny_mouse_king = { "ny_nutcracker_s", { 0.72, 0.66, 0.6 } }, ny_jack_box = { "ny_ginger_giant_s", { 1, 0.6, 0.6 } },
+  ny_yule_cat = { "ny_krampus_s", { 0.6, 0.6, 0.72 } }, ny_perchta = { "ny_blizzard_king_s", { 0.9, 0.8, 1 } },
 }
 S.hero = { wanderer = "knight_m", poisoner = "lizard_f", necromancer = "wizzard_m", rogue = "elf_f", paladin = "knight_f", pyromancer = "wizzard_f",
   executioner = "hero_exec", archer = "hero_archer", cleric = "hero_bishop", king = "hero_king", warlock = "hero_mage", smith = "hero_smith" }
@@ -60,6 +68,21 @@ S.item = {
   rusty_chain = "weapon_rusty_sword", fog_eye = "px_eye", whisper = "skull", hive = "tiny_slug",
   holey_pocket = "px_bag", bone_ward = "skull",
 }
+
+-- сезонные паки: client/seasons/<id>.lua — какие спрайты у монстров, боссов, следов, своих карт и святилища
+for _, pack in ipairs(require("core.data.packs").list) do
+  local ok, cp = pcall(require, "client.seasons." .. pack.id)
+  if ok and type(cp) == "table" then
+    for k, v in pairs(cp.enemy or {}) do S.enemy[k] = v end
+    for k, v in pairs(cp.boss or {}) do S.boss[k] = type(v) == "table" and v or { v } end
+    for k, v in pairs(cp.trace or {}) do S.trace[k] = v end
+    for k, v in pairs(cp.kind or {}) do S.kind[k] = v end
+    for k, v in pairs(cp.item or {}) do S.item[k] = v end
+    if cp.shrine then S.shrineBy[pack.id] = cp.shrine end
+  elseif not ok and not tostring(cp):find("not found", 1, true) then
+    error(cp, 0)
+  end
+end
 
 -- свои иконки: строки пикселей + палитра
 local K = { 0.07, 0.05, 0.09 }
@@ -221,7 +244,11 @@ function S.load()
 
   -- сезонные атласы (assets/seasons/<id>/atlas.png + atlas.txt, тот же формат, что у 0x72)
   -- и герои из пака Superdark (assets/heroes)
-  for _, dir in ipairs({ "assets/seasons/newyear", "assets/heroes" }) do
+  local dirs = { "assets/seasons/newyear", "assets/heroes" }
+  for _, pack in ipairs(require("core.data.packs").list) do dirs[#dirs + 1] = "assets/seasons/" .. pack.id end
+  dirs[#dirs + 1] = "assets/hand"           -- нарисованные вручную (tools/art/px.py): грузятся последними и заменяют сгенерированные
+  dirs[#dirs + 1] = "assets/hand_friends"   -- то же для сезонов друзей (в store-сборку не попадает)
+  for _, dir in ipairs(dirs) do
     local png, txt = dir .. "/atlas.png", dir .. "/atlas.txt"
     if love.filesystem.getInfo(png) then
       local ad = love.image.newImageData(png)

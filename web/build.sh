@@ -8,9 +8,9 @@ cd "$(dirname "$0")/.."
 #                               свои сохранения, без сервера, аналитики и отчётов об ошибках)
 EDITION=${1:-${EDITION:-friends}}
 case "$EDITION" in
-  friends) OUT=web/dist; ASSETS="assets/0x72 assets/icons assets/portal assets/room assets/seasons assets/heroes"
+  friends) OUT=web/dist; ASSETS="assets/0x72 assets/icons assets/portal assets/room assets/seasons assets/heroes assets/hand/atlas.* assets/hand_friends/atlas.*"
            ATLASES="assets/room/atlas.png assets/room/atlas.txt assets/seasons/newyear/atlas.png assets/seasons/newyear/atlas.txt" ;;
-  store)   OUT=web/dist-store; ASSETS="assets/0x72 assets/icons assets/portal assets/room assets/heroes"
+  store)   OUT=web/dist-store; ASSETS="assets/0x72 assets/icons assets/portal assets/room assets/heroes assets/hand/atlas.*"
            ATLASES="assets/room/atlas.png assets/room/atlas.txt" ;;
   *) echo "неизвестная версия: $EDITION (friends | store)"; exit 1 ;;
 esac
@@ -29,6 +29,7 @@ zip -9 -qr "$LOVE" main.lua conf.lua edition.lua core client sim/bot.lua $ASSETS
 # (полные TTF — 1,4 МБ из 2,2 МБ данных игры, их качает каждый запуск)
 STAGE=web/.fonts
 rm -rf "$STAGE"; mkdir -p "$STAGE/assets/fonts"
+(cd assets/fonts && find . -type d) | while read -r d; do mkdir -p "$STAGE/assets/fonts/$d"; done
 python3 - > "$STAGE/chars.txt" <<'PY'
 import glob
 s = set()
@@ -36,12 +37,12 @@ for f in glob.glob("**/*.lua", recursive=True):
     s |= set(open(f, encoding="utf-8", errors="ignore").read())
 print("".join(sorted(c for c in s if ord(c) > 127)))
 PY
-for f in assets/fonts/*.ttf; do
+for f in $(find assets/fonts -name '*.ttf'); do
   pyftsubset "$f" --output-file="$STAGE/$f" --text-file="$STAGE/chars.txt" \
     --unicodes="U+0020-007E,U+00A0-024F,U+0400-04FF,U+2000-206F,U+20A0-20BF,U+2100-214F,U+2190-21FF,U+2200-22FF,U+25A0-25FF,U+2600-26FF" \
     --layout-features='*' --no-hinting --desubroutinize
 done
-for f in assets/fonts/*; do [ -f "$STAGE/$f" ] || cp "$f" "$STAGE/$f"; done
+for f in $(find assets/fonts -type f); do [ -f "$STAGE/$f" ] || cp "$f" "$STAGE/$f"; done
 echo "return \"$EDITION\"" > "$STAGE/edition_id.lua"
 (cd "$STAGE" && zip -9 -qr "../$(basename "$LOVE")" assets/fonts edition_id.lua)
 rm -rf "$STAGE"

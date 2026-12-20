@@ -110,19 +110,14 @@ function SEL.cards(step)
     end
   elseif step == "ritual" then
     local ash = p.ash or 0
-    out[#out + 1] = { id = false, title = "Без ритуала", sub = "Обычный забег, пепел остаётся.", sprite = "skull", note = "Пепла: " .. ash }
+    out[#out + 1] = { id = false, title = "Без ритуала", sub = "", sprite = "skull", note = "Пепла: " .. ash }
     for _, r in ipairs(M.RITUALS) do
       out[#out + 1] = { id = r.id, title = r.name, sub = "+ " .. r.plus .. "\nЦена: " .. r.minus, sprite = ({ loot = "chest_full_open", greed = "coin", gift = "chest_mimic_open", omen = "flask_big_yellow", reroll = "bomb", glass = "flask_big_blue" })[r.id] or "skull", note = r.cost .. " пепла",
         locked = ash < r.cost, lock = "Нужно " .. r.cost .. " пепла, есть " .. ash }
     end
   elseif step == "go" then
-    local hd = G.Heroes.list[hero()]
-    local parts = { hd.name, S.level(app.tower).name }
-    if S.level(app.tower).diffs then parts[#parts + 1] = S.DIFFS[app.diff].name end
-    parts[#parts + 1] = G.Heroes.powers[hd.powers[app.powerIdx[hero()] or 1]].name
-    local r = app.ritual and M.RITUAL_BY_ID[app.ritual]
-    if r then parts[#parts + 1] = "ритуал «" .. r.name .. "»" end
-    out[#out + 1] = { id = 1, title = "В путь", sub = table.concat(parts, " · "), sprite = "portal" }
+    -- что выбрано, видно по значкам сверху — тут только портал
+    out[#out + 1] = { id = 1, title = "В путь", sub = "", sprite = "portal" }
   elseif step == "season" then
     for _, id in ipairs(SEL.openSeasons()) do
       local sd = S.list[id]
@@ -174,10 +169,17 @@ local function chosenIndex(step, cards)
   return 1
 end
 
+-- лента начинается с первой карты слева: центр ленты не уходит дальше 2-й и n-1-й карты
+function SEL.clampPos(p, n)
+  if not p or n <= 3 then return p end
+  return math.max(2, math.min(n - 1, p))
+end
+
 function SEL.focusCurrent()
   local cards = SEL.cards(curStep())
   local i = chosenIndex(curStep(), cards)
-  app.sel.pos, app.sel.target = i, i
+  local p = SEL.clampPos(i, #cards)
+  app.sel.pos, app.sel.target = p, p
   app.sel.focus = i
   app.sel.cards = cards
 end
@@ -217,7 +219,7 @@ SEL._choose = function(i) choose(i, true) end
 local function goStep(i)
   -- шаги могли поменяться (другой сезон — другие уровни и сложности)
   local cur = curStep()
-  local old = { step = cur, cards = app.sel.cards, pos = app.sel.pos, i = app.sel.i, rpos = #(app.sel.cards or {}) > 3 and app.sel.pos or 0, hx = app.sel.flyX }
+  local old = { step = cur, cards = app.sel.cards, pos = app.sel.pos, i = app.sel.i, rpos = #(app.sel.cards or {}) > 3 and SEL.clampPos(app.sel.pos, #app.sel.cards) or 0, hx = app.sel.flyX }
   app.sel.fly, app.sel.flyX, app.sel.back = nil, nil, nil
   app.sel.steps = SEL.steps()
   local n = #app.sel.steps
@@ -250,6 +252,7 @@ function SEL.update(dt)
   if s.startAt and love.timer.getTime() >= s.startAt then s.startAt = nil; return "start" end
   if s.back and love.timer.getTime() - s.back.t0 > 0.25 then s.back = nil end
   if s.target and not s.swipe and #(s.cards or {}) > 3 then
+    s.target = SEL.clampPos(s.target, #(s.cards or {}))
     local d = s.target - s.pos
     if math.abs(d) > 0.001 then s.pos = s.pos + d * math.min(1, dt * 11); app.dirty = true else s.pos = s.target end
   end
@@ -305,7 +308,7 @@ local function rowX(i, n, pos)
 end
 local function rowPos(s, n)
   if n <= 3 then return 0 end
-  return s.pos
+  return SEL.clampPos(s.pos, n)
 end
 
 local function drawRow(step, cards, pos, y, a, live, t)
@@ -324,7 +327,7 @@ end
 
 -- описание карты в фокусе — над рядом
 local function drawInfo(step, c, a)
-  if not c then return end
+  if not c or step == "go" then return end
   local y = 330
   textC(c.title, 30, y, A.W - 60, A.fonts.ui22b, c.locked and { 0.65, 0.6, 0.65 } or { 1, 0.9, 0.7 }, a)
   lg.setFont(A.fonts.ui14)
@@ -364,10 +367,13 @@ function SEL.draw()
   -- заголовок шага
   local ta = s.trans and ease((t - s.trans.t0) / TRANS_T) or 1
   textC(STEP_TITLE[step], 0, 20, A.W, A.fonts.px28, { 0.98, 0.84, 0.55 }, ta)
-  lg.setFont(A.fonts.ui14)
-  local dc = A.colors.dim
-  lg.setColor(dc[1], dc[2], dc[3], ta)
-  lg.printf(STEP_HINT[step], 40, 64, A.W - 80, "center")
+  -- пояснение шага — только в самом первом забеге (дальше всё видно по картам)
+  if firstRun() and STEP_HINT[step] and step ~= "go" then
+    lg.setFont(A.fonts.ui14)
+    local dc = A.colors.dim
+    lg.setColor(dc[1], dc[2], dc[3], ta)
+    lg.printf(STEP_HINT[step], 40, 64, A.W - 80, "center")
+  end
   -- значки сделанных выборов (тап — вернуться к шагу)
   s.chips = {}
   local items = { { "menu", G.Heroes.list[hero()].name } }
@@ -421,7 +427,7 @@ function SEL.draw()
   D.hero({ x = hx, y = hy, sx = 1, sy = 1, run = s.drag ~= nil or s.fly ~= nil, rot = hr }, G.Heroes.list[hero()].name, hero())
   s.heroRect = { A.W / 2 - CW / 2, HERO_Y - CH / 2, CW, CH }
   -- подсказка и возврат — под героем
-  if not s.drag then
+  if not s.drag and firstRun() then
     lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
     lg.printf(step == "go" and "перетащите героя на портал" or "перетащите героя на карту  ·  тап — описание", 0, HERO_Y + CH / 2 + 8, A.W, "center")
   end

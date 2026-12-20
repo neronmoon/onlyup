@@ -30,6 +30,13 @@ local function evaluate(s)
   local v = h.hp * 4 + math.min(h.armor, 20) * 2.2 + h.mana * 0.8 + h.gold * 0.25 + h.trophies * 0.2
   v = v + h.maxHp * 2
   v = v - h.st.poison * 1.5 + h.st.stealth * 1.5
+  -- свои статусы сезонных паков: bot — вес одного деления (минус — вред)
+  for k, d in pairs(G.STATUSES) do if d.bot and (h.st[k] or 0) > 0 then v = v + d.bot * h.st[k] end end
+  -- своя оценка сезона/башни (например, счётчики механики в s.flags)
+  local L = G.levelDef(s)
+  if L.botEval then v = v + L.botEval(s, G) end
+  local SD = G.Seasons.list[L.season or "dungeon"]
+  if SD and SD.botEval then v = v + SD.botEval(s, G) end
   v = v + s.level.idx * 200 + s.level.rowCursor * 3
   for i = 1, #s.items do
     local def = Items.list[s.items[i].id]

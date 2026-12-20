@@ -10,8 +10,12 @@ const BOARDS = {
   tower: { maxFloor: 11, maxScore: 20000 }, endless: { maxFloor: 1000, maxScore: 500000 },
   ny_forest: { maxFloor: 11, maxScore: 20000 }, ny_caves: { maxFloor: 11, maxScore: 20000 }, ny_workshop: { maxFloor: 11, maxScore: 20000 },
 };
+// сезонные паки: у каждой башни своя доска (10 этажей)
+for (const id of ["mg_library", "mg_greenhouse", "mg_halls", "vd_cathedral", "vd_forge", "vd_spire", "dr_cliff", "dr_vale", "dr_border"]) {
+  BOARDS[id] = { maxFloor: 11, maxScore: 20000 };
+}
 // открытые сезоны по умолчанию; переопределяется строкой в таблице config (key = 'seasons'), без пересборки игры
-const DEFAULT_SEASONS = "dungeon,newyear";
+const DEFAULT_SEASONS = "dungeon,newyear,magic,void";
 const ORIGINS = ["https://vkrasnoperov.me", "https://neronmoon.github.io"];
 
 function cors(req) {

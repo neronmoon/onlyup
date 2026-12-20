@@ -42,15 +42,27 @@ S.list = {
     about = "Три зимние башни: лес, пещеры и мастерская игрушек. Свои монстры, предметы набора «Зима» и вещи для Комнаты.",
     -- святилище сезона: ёлка вместо портала
     shrine = { name = "Ёлка", bg = { { 0.08, 0.18, 0.14 }, { 0.2, 0.42, 0.26 } } },
-    snow = true, sprite = "ak_tree", bg = { { 0.1, 0.16, 0.26 }, { 0.3, 0.42, 0.58 } } },
+    snow = true, gifts = true, fx = "snow", sprite = "ak_tree", bg = { { 0.1, 0.16, 0.26 }, { 0.3, 0.42, 0.58 } } },
 }
+-- сезонные паки (core/data/seasons/<id>.lua)
+for _, pack in ipairs(require("core.data.packs").list) do
+  for id, L in pairs(pack.levels or {}) do
+    assert(not S.levels[id], "уровень " .. id .. " уже есть"); L.season = pack.id; S.levels[id] = L
+  end
+  if pack.season then pack.season.id = pack.id; S.list[pack.id] = pack.season end
+end
 -- сезоны этой версии игры (edition.lua): остальные определения лежат, но в игре их нет
 S.order = {}
 S.inEdition = {}
+local packIds = {}
+for _, id in ipairs(require("core.data.packs").ids) do packIds[id] = true end
 for _, id in ipairs(E.seasons) do
-  assert(S.list[id], "edition.lua: нет сезона " .. id)
-  S.order[#S.order + 1] = id
-  S.inEdition[id] = true
+  -- сезонный пак может быть не загружен (CG_PACKS или файла ещё нет) — тогда его просто нет в игре
+  if not (packIds[id] and not S.list[id]) then
+    assert(S.list[id], "edition.lua: нет сезона " .. id)
+    S.order[#S.order + 1] = id
+    S.inEdition[id] = true
+  end
 end
 -- открыты по умолчанию (сервер может прислать свой список)
 S.defaultOpen = {}

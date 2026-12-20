@@ -101,9 +101,14 @@ R.items = {
   { id = "slippers_blue", name = "Синие тапочки", kind = "small", w = 1, d = 1, rarity = "common", src = "dungeon", back = true },
   { id = "door_wood", name = "Деревянная дверь", kind = "wall", w = 1, d = 1, rarity = "rare", src = "dungeon" },
 }
+-- сезонные паки: свои вещи (src — id уровня пака)
+for _, pack in ipairs(require("core.data.packs").list) do
+  for _, it in ipairs(pack.room or {}) do it.season = pack.id; R.items[#R.items + 1] = it end
+end
 -- retired: вещь больше не падает (дубль другой вещи или без картинки); у кого уже есть — остаётся
 R.byId = {}
 for i, it in ipairs(R.items) do it.idx = i; R.byId[it.id] = it end
+require("core.data.friends_names").apply("room", R.byId)   -- мемные имена (только для друзей)
 
 -- сколько поворотов у вещи: спиной (back) — 4, двусторонняя — 2, одна сторона — 1
 function R.rots(it)
@@ -190,6 +195,11 @@ R.WALLS = {
   { id = "wine", name = "Вишнёвые", c = { 0.52, 0.24, 0.28 }, price = 90 },
   { id = "pine", name = "Хвойные", c = { 0.2, 0.38, 0.3 }, price = 120, season = "newyear" },
 }
+-- сезонные паки: свои цвета пола и стен (floors/walls: { id, name, c = {r,g,b}, price })
+for _, pack in ipairs(require("core.data.packs").list) do
+  for _, f in ipairs(pack.floors or {}) do f.season = pack.id; R.FLOORS[#R.FLOORS + 1] = f end
+  for _, f in ipairs(pack.walls or {}) do f.season = pack.id; R.WALLS[#R.WALLS + 1] = f end
+end
 R.FLOOR_BY, R.WALL_BY = {}, {}
 for _, f in ipairs(R.FLOORS) do R.FLOOR_BY[f.id] = f end
 for _, f in ipairs(R.WALLS) do R.WALL_BY[f.id] = f end
@@ -394,7 +404,7 @@ function R.demoRoom(seed)
     if it.kind == "wall" then p.wall = rng(2); p.y = p.wall end
     if R.canPlace(room, it, p.x, p.wall or p.y, p.rot) then
       if it.kind == "wall" then p.y = 0 end
-      local lv = ({ dungeon = "tower", ny_forest = "ny_forest", ny_caves = "ny_caves", ny_workshop = "ny_workshop" })[it.src] or "tower"
+      local lv = (it.src == "dungeon" or not it.src) and "tower" or it.src
       p.o = { l = lv, d = rng(3), day = "2026-12-" .. string.format("%02d", rng(12)) }
       room.placed[#room.placed + 1] = p
     end

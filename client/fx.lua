@@ -53,6 +53,7 @@ function FX.float(text, x, y, color, font, big, layer, follow)
   T.to(f, 0.15, { s = 1 }, "outQuad", 0.18)
   T.to(f, 0.9, { dy = -60 }, "outCubic")
   T.to(f, 0.35, { a = 0 }, "inQuad", 0.6, function(o) o.dead = true end)
+  return f
 end
 
 function FX.doShake(amount) FX.shake = math.max(FX.shake, amount) end
@@ -93,18 +94,26 @@ function FX.drawFloaters(layer)
     if f.layer == layer then
       local font = A.fonts[f.font]
       love.graphics.setFont(font)
-      local w = font:getWidth(f.text)
+      -- f.icon(x, y, a): значок слева от числа (f.iconW — его ширина)
+      local iw = f.icon and (f.iconW or 22) + 4 or 0
+      local tw = font:getWidth(f.text)
+      local w = tw + iw
       local fx, fy = f.x, f.y
       if f.follow then fx, fy = f.follow() end
       -- длинная надпись у края экрана не обрезается
-      local x = math.max(w / 2 + 6, math.min(A.W - w / 2 - 6, fx))
+      -- шире экрана (с учётом «выпрыгивания») — ужимается целиком
+      local k = math.min(1, (A.W - 16) / (w * math.max(1, f.s)))
+      local sw = w * f.s * k
+      local x = math.max(sw / 2 + 6, math.min(A.W - sw / 2 - 6, fx))
       love.graphics.push()
       love.graphics.translate(x, fy + f.dy)
-      love.graphics.scale(f.s)
+      love.graphics.scale(f.s * k)
+      if f.icon then f.icon(-w / 2 + (iw - 4) / 2, 0, f.a) end
+      love.graphics.setFont(font)
       love.graphics.setColor(0, 0, 0, f.a * 0.8)
-      love.graphics.print(f.text, -w / 2 + 2, -font:getHeight() / 2 + 2)
+      love.graphics.print(f.text, -w / 2 + iw + 2, -font:getHeight() / 2 + 2)
       love.graphics.setColor(f.color[1], f.color[2], f.color[3], f.a)
-      love.graphics.print(f.text, -w / 2, -font:getHeight() / 2)
+      love.graphics.print(f.text, -w / 2 + iw, -font:getHeight() / 2)
       love.graphics.pop()
     end
   end

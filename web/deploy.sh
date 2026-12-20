@@ -14,6 +14,7 @@ trap 'rm -rf "$SITE"' EXIT
 git clone -q --depth 1 -b gh-pages "$REPO" "$SITE"
 if [ "$EDITION" = friends ]; then
   cp docs/items.html docs/synergy.html docs/stats.html docs/sim.html web/dist/
+  [ -f docs/showcase.html ] && cp docs/showcase.html web/dist/
   luajit web/names.lua > web/dist/names.js
   # всё, кроме .git и store/, — из новой сборки
   find "$SITE" -mindepth 1 -maxdepth 1 ! -name .git ! -name store -exec rm -rf {} +

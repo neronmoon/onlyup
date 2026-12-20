@@ -17,15 +17,26 @@ local ROOM_TOP = 92              -- верх стен
 local PANEL_Y = 640              -- вкладки
 local atlas, quads
 
+-- атласы: общий (пак bongseng, не в git) и свои у сезонных паков (assets/seasons/<id>/room.png)
 local function loadAtlas()
   if atlas then return end
-  atlas = lg.newImage("assets/room/atlas.png")
-  atlas:setFilter("nearest", "nearest")
   quads = {}
-  for line in love.filesystem.lines("assets/room/atlas.txt") do
-    local n, x, y, w, h = line:match("^(%S+) (%d+) (%d+) (%d+) (%d+)")
-    if n then quads[n] = { q = lg.newQuad(tonumber(x), tonumber(y), tonumber(w), tonumber(h), atlas:getDimensions()), w = tonumber(w), h = tonumber(h) } end
+  local files = { { "assets/room/atlas.png", "assets/room/atlas.txt" } }
+  for _, pack in ipairs(require("core.data.packs").list) do
+    files[#files + 1] = { "assets/seasons/" .. pack.id .. "/room.png", "assets/seasons/" .. pack.id .. "/room.txt" }
   end
+  for _, f in ipairs(files) do
+    if love.filesystem.getInfo(f[1]) and love.filesystem.getInfo(f[2]) then
+      local img = lg.newImage(f[1])
+      img:setFilter("nearest", "nearest")
+      atlas = atlas or img
+      for line in love.filesystem.lines(f[2]) do
+        local n, x, y, w, h = line:match("^(%S+) (%d+) (%d+) (%d+) (%d+)")
+        if n then quads[n] = { img = img, q = lg.newQuad(tonumber(x), tonumber(y), tonumber(w), tonumber(h), img:getDimensions()), w = tonumber(w), h = tonumber(h) } end
+      end
+    end
+  end
+  atlas = atlas or true
 end
 
 local function spriteOf(it, rot, wallSide)
@@ -46,7 +57,7 @@ local function drawQ(q, x, y, k, a, tint)
   if not q then return end
   local c = tint or { 1, 1, 1 }
   lg.setColor(c[1], c[2], c[3], a or 1)
-  lg.draw(atlas, q.q, math.floor(x - q.w * k / 2 + 0.5), math.floor(y - q.h * k + 0.5), 0, k, k)
+  lg.draw(q.img, q.q, math.floor(x - q.w * k / 2 + 0.5), math.floor(y - q.h * k + 0.5), 0, k, k)
 end
 
 function RM.init(a, deps)
@@ -404,6 +415,15 @@ local function stripList()
 end
 
 local CELL_W, CELL_H = 104, 116
+-- подпись вещи в сетке: не больше двух строк шириной в ячейку (при нужде строки чуть сжаты по ширине)
+function RM.nameLines(name)
+  local f = A.fonts.ui12
+  local _, nl = f:getWrap(name, CELL_W - 8)
+  local w = 0
+  for _, s in ipairs(nl) do w = math.max(w, f:getWidth(s)) end
+  if #nl <= 2 and w <= CELL_W - 8 then return nl, 1 end
+  return D.twoLines(name, f, CELL_W - 8)
+end
 local ROWS_Y = PANEL_Y + 56
 
 local function textC(s, x, y, w, font, col)
@@ -416,7 +436,7 @@ local function drawItemsTab()
   local p = app.profile
   if #list == 0 then
     lg.setFont(A.fonts.ui14); lg.setColor(A.colors.dim)
-    lg.printf("Пока пусто. Вещи для Комнаты падают с финального босса каждого уровня, в Бесконечной башне — каждые 5 этажей. Чем выше сложность, тем чаще редкие и золотые.", 40, ROWS_Y + 30, A.W - 80, "center")
+    lg.printf("Пока пусто. Вещи падают с финальных боссов.", 40, ROWS_Y + 30, A.W - 80, "center")
     return
   end
   local cols = math.ceil(#list / 2)
@@ -439,12 +459,20 @@ local function drawItemsTab()
       lg.rectangle("fill", x + 4, y + 4, CELL_W - 8, CELL_H - 8, 8, 8)
       local q = spriteOf(it, 0)
       if q then
-        local kk = math.min(2, (CELL_W - 26) / q.w, (CELL_H - 44) / q.h)
-        drawQ(q, x + CELL_W / 2, y + CELL_H - 34, kk, free > 0 and 1 or 0.35)
+        local kk = math.min(2, (CELL_W - 26) / q.w, (CELL_H - 54) / q.h)
+        drawQ(q, x + CELL_W / 2, y + CELL_H - 42, kk, free > 0 and 1 or 0.35)
       end
-      lg.setFont(A.fonts.ui12)
+      -- подпись в две строки внизу ячейки (длинные имена не вылезают за плашку)
+      local nf = A.fonts.ui12
+      lg.setFont(nf)
       lg.setColor(rc[1], rc[2], rc[3], free > 0 and 1 or 0.5)
-      lg.printf(it.name, x + 4, y + CELL_H - 30, CELL_W - 8, "center")
+      local nl, nk = RM.nameLines(it.name)
+      local lh = nf:getHeight() - 2
+      local ny = y + CELL_H - 8 - #nl * lh - (#nl == 1 and 6 or 0)
+      for li, s in ipairs(nl) do
+        local sw = nf:getWidth(s) * nk
+        lg.print(s, x + CELL_W / 2 - sw / 2, ny + (li - 1) * lh, 0, nk, 1)
+      end
       if free > 1 then
         lg.setColor(1, 0.9, 0.7)
         lg.print("×" .. free, x + CELL_W - 30, y + 8)
@@ -556,7 +584,7 @@ function RM.draw()
     lg.print(s, A.W - 24 - w, 16)
     D.icon("coin", A.W - 38 - w, 25, 18)
     lg.setFont(A.fonts.ui12); lg.setColor(A.colors.dim)
-    lg.printf("собрано " .. R.collected(app.profile.decor) .. " из " .. R.total, 0, 50, A.W, "center")
+    lg.printf(R.collected(app.profile.decor) .. " / " .. R.total, 0, 50, A.W, "center")
   end
   local hide = RM.drag and RM.drag.p or nil
   drawRoom(room, tr, hide)
@@ -653,8 +681,16 @@ function RM.drawToast()
   end
 end
 
+local startDrag   -- ниже
 function RM.update(dt)
   if RM.toastT > 0 then RM.toastT = RM.toastT - dt; app.dirty = true end
+  -- палец задержался на вещи в ленте — берём её, даже если он не двигался
+  local pr = RM.press
+  if pr and pr.cell and not pr.mode and not RM.drag and love.timer.getTime() - pr.t > 0.35 then
+    pr.mode = "drag"
+    if pr.cell.free > 0 then startDrag(pr.cell.it, nil, pr.x, pr.y) else toast("Все такие уже стоят"); RM.press = nil end
+    app.dirty = true
+  end
   if RM.scrollV and not RM.press then
     RM.scroll = RM.scroll + RM.scrollV * dt
     RM.scrollV = RM.scrollV * math.max(0, 1 - dt * 6)
@@ -851,7 +887,7 @@ function RM.pressed(x, y)
   end
 end
 
-local function startDrag(it, p, x, y)
+function startDrag(it, p, x, y)
   RM.drag = { it = it, p = p, rot = p and p.rot or 0, active = true, x = x, y = y }
   RM.sel = p
   app.dirty = true
@@ -879,8 +915,12 @@ function RM.moved(x, y)
   end
   if pr.cell then
     if not pr.mode then
-      if math.abs(dx) > 10 and math.abs(dx) > math.abs(dy) then pr.mode = "scroll"
-      elseif dy < -10 then pr.mode = "drag" end
+      -- вверх (в том числе наискосок — к комнате из правого края ленты) — тащим вещь;
+      -- почти горизонтально — листаем; подержал палец на месте — тоже тащим
+      local held = love.timer.getTime() - pr.t > 0.35 and dx * dx + dy * dy < 100
+      if dy < -10 and -dy * 2 >= math.abs(dx) then pr.mode = "drag"
+      elseif math.abs(dx) > 10 and math.abs(dx) > -dy * 2 then pr.mode = "scroll"
+      elseif held then pr.mode = "drag" end
     end
     if pr.mode == "scroll" then
       local nv = pr.s0 - dx

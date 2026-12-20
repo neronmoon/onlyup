@@ -738,5 +738,71 @@ test("room loot: final boss win gives an item of that level, with origin", funct
   assert(rep3.decor[1].dup and p.coins > c0 + rep3.coins - 1)
 end)
 
+-- сезонные паки: целостность данных и прохождение ботом каждой башни на каждой сложности
+local B = require("sim.bot")
+for _, pack in ipairs(G.Packs.list) do
+  test("pack " .. pack.id .. ": data integrity", function()
+    local S, E, I, R = G.Seasons, G.Enemies, G.Items, require("core.data.room")
+    local sd = S.list[pack.id]
+    assert(sd and #sd.levels >= 3, "season with 3+ levels")
+    local bossById = {}
+    for _, b in ipairs(E.bosses) do bossById[b.id] = b end
+    for _, lid in ipairs(sd.levels) do
+      local L = S.level(lid)
+      assert(L.season == pack.id and L.floors == 10, lid)
+      assert(#L.biomes == 4, lid .. ": 4 biomes")
+      for _, bid in ipairs(L.biomes) do
+        local b = E.biomes[E.biomeIdx[bid] or 0]
+        assert(b, "biome " .. bid)
+        for _, eid in ipairs(b.pool) do assert(E.list[eid], bid .. ": enemy " .. eid) end
+        for _, bo in ipairs(b.bosses) do assert(bossById[bo], bid .. ": boss " .. bo) end
+      end
+      assert(bossById[L.final] and bossById[L.final].final, lid .. ": final boss " .. tostring(L.final))
+      for k in pairs(L.cards or {}) do assert(G.CARD_KINDS[k], lid .. ": card " .. k) end
+      local nroom = #R.poolOf(lid)
+      assert(nroom >= 5, lid .. ": room items " .. nroom)
+    end
+    for id, e in pairs(E.list) do
+      if e.season == pack.id then
+        if e.leaves and e.leaves ~= "puddle" then assert(G.TRACES[e.leaves], id .. ": trace " .. e.leaves) end
+        if e.status then assert(G.STATUSES[e.status] or ({ poison = 1, blind = 1, powerless = 1, chill = 1 })[e.status], id .. ": status " .. e.status) end
+      end
+    end
+    for _, b in ipairs(E.bosses) do
+      if b.season == pack.id then
+        assert(({ summon = 1, pierce = 1, venom = 1, grow = 1, melt = 1, chill = 1 })[b.trait] or G.BOSS_TRAITS[b.trait], b.id .. ": trait " .. tostring(b.trait))
+        if b.minion then assert(E.list[b.minion], b.id .. ": minion") end
+      end
+    end
+    for id, it in pairs(I.list) do
+      if it.season == pack.id then
+        assert(it.name and it.desc and it.icon and it.rarity, id .. ": item fields")
+        if it.set then assert(I.sets[it.set], id .. ": set " .. it.set) end
+      end
+    end
+  end)
+  -- свои тесты пака: tests/seasons/<id>.lua — function(test, eq, blank, G)
+  local f = io.open("tests/seasons/" .. pack.id .. ".lua")
+  if f then f:close(); dofile("tests/seasons/" .. pack.id .. ".lua")(test, eq, blank, G) end
+  test("pack " .. pack.id .. ": every level playable by bot on every difficulty", function()
+    for _, lid in ipairs(G.Seasons.list[pack.id].levels) do
+      for diff = 1, 3 do
+        for seed = 1, 3 do
+          math.randomseed(seed)
+          local s = G.new({ seed = seed * 101 + diff, tower = lid, diff = diff, hero = ({ "wanderer", "pyromancer", "rogue" })[seed] })
+          local guard = 0
+          while not s.over and guard < 3000 do
+            guard = guard + 1
+            local a = (guard % 3 == 0) and G.legal(s)[1] or B.choose(s, 1)
+            if not a then break end
+            G.act(s, a)
+          end
+          assert(s.over or guard >= 3000, lid .. " diff " .. diff .. " seed " .. seed .. ": stuck at floor " .. s.level.idx)
+        end
+      end
+    end
+  end)
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

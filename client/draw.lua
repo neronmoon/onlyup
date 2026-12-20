@@ -199,6 +199,8 @@ end
 local TOP, BOT = 32, 36 -- поля бумаги сверху (индекс) и снизу (название)
 D.TOP, D.BOT = TOP, BOT
 local PAPER = { 0.89, 0.84, 0.73 }
+local LIGHT_PLATE = { 0.97, 0.94, 0.87 }   -- обводка текста на крупном арте светлых карт
+local DARK_OUT = { 0.07, 0.05, 0.09 }      -- и тёмных
 local INK = { 0.16, 0.12, 0.1 }
 local INK_RED = { 0.64, 0.14, 0.12 }
 
@@ -226,6 +228,7 @@ function D.category(card)
   if FIND[k] then return "find" end
   if k == "toxin" then return "hazard" end
   if k == "shrine" then return "portal" end
+  if G.CARD_KINDS[k] then return G.CARD_KINDS[k].cat or "find" end
   if k == "trace" then
     local fx = G.TRACES[card.id].fx
     return (fx and fx ~= "trophy") and "hazard" or "remains"
@@ -381,7 +384,7 @@ end
 
 local function typeCol(card)
   if card.loot then return frameCol.chest end
-  return frameCol[card.kind] or (card.kind == "item" and D.itemColor(card.id)) or { 0.4, 0.4, 0.45 }
+  return frameCol[card.kind] or (card.kind == "item" and D.itemColor(card.id)) or (G.CARD_KINDS[card.kind] and G.CARD_KINDS[card.kind].color) or { 0.4, 0.4, 0.45 }
 end
 
 local function getFace(card, w, h)
@@ -519,12 +522,33 @@ local function corners(w, h, col, a, skipTL, skipTR, skipBottom)
 end
 
 -- индекс (значение) в левом верхнем углу; возвращает ширину
+-- обводка текста на крупном арте (вместо подложек): цвет обводки или nil
+local OUT
+local OUT_D = { { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 }, { -2, -2 }, { 2, -2 }, { -2, 2 }, { 2, 2 }, { -1, -2 }, { 1, 2 }, { -2, 1 }, { 2, -1 } }
+-- все подписи и числа на картах — с обводкой: одинаково на любом фоне. Цвет обводки — OUT,
+-- а если не задан — по яркости текста (тёмный текст — светлая обводка, светлый — тёмная)
+local function oprint(txt, x, y, r, sx, sy, ink, a)
+  local out = OUT or ((0.3 * ink[1] + 0.59 * ink[2] + 0.11 * ink[3]) > 0.5 and DARK_OUT or LIGHT_PLATE)
+  lg.setColor(out[1], out[2], out[3], a)
+  lg._tfOutline = true   -- для проверки текстов (client/textfit.lua): обводка — не текст
+  for _, d in ipairs(OUT_D) do lg.print(txt, x + d[1], y + d[2], r or 0, sx or 1, sy or sx or 1) end
+  lg._tfOutline = nil
+  lg.setColor(ink[1], ink[2], ink[3], a)
+  lg._tfOutlined = out   -- проверке текстов: фон под буквами — цвет обводки
+  lg.print(txt, x, y, r or 0, sx or 1, sy or sx or 1)
+  lg._tfOutlined = nil
+end
 local function index(txt, x, y, ink, a, big)
   local f = big and A.fonts.card34 or A.fonts.card22
   lg.setFont(f)
-  lg.setColor(ink[1], ink[2], ink[3], a)
-  lg.print(txt, x, y - f:getHeight() / 2)
+  oprint(txt, x, y - f:getHeight() / 2, 0, 1, 1, ink, a)
   return f:getWidth(txt)
+end
+
+-- спрайт не помещается в обычное окно при ×3 — рисуем его на всю карту
+function D.isFullArt(name)
+  local d = name and S.defs[name]
+  return d ~= nil and (d.bw * 3 > D.CW - 26 or d.bh * 3 > D.CH - TOP - BOT - 10)
 end
 
 local function cardLabel(label, w, h, a, ink)
@@ -535,8 +559,43 @@ local function cardLabel(label, w, h, a, ink)
   local lw = lf:getWidth(label)
   local k = math.min(1, avail / lw)
   lg.setFont(lf)
-  lg.setColor(ink[1], ink[2], ink[3], a)
-  lg.print(label, -lw * k / 2, h / 2 - BOT / 2 - lf:getHeight() * k / 2 - 1, 0, k, k)
+  if k >= 0.85 then
+    oprint(label, -lw * k / 2, h / 2 - BOT / 2 - lf:getHeight() * k / 2 - 3, 0, k, k, ink, a)
+    return
+  end
+  -- длинное имя — в две строки мелким шрифтом (каждая при нужде чуть сжата по ширине)
+  local lines = D.labelLines(label)
+  local lh = lf:getHeight() - 2
+  local y0 = h / 2 - BOT / 2 - lh * #lines / 2 - 6   -- выше: вторая строка не должна налезать на нижнюю линию
+  for i, s in ipairs(lines) do
+    local sw = lf:getWidth(s)
+    local sk = math.min(1, avail / sw)
+    oprint(s, -sw * sk / 2, y0 + (i - 1) * lh, 0, sk, 1, ink, a)
+  end
+end
+
+-- строки подписи карты: одна, если влезает (сжатие не меньше 85%), иначе две примерно равные
+function D.labelLines(label, w)
+  local avail = (w or D.CW) - 48
+  local lf = A.fonts.ui14
+  if lf:getWidth(label) <= avail then return { label }, lf, 1 end
+  lf = A.fonts.ui12
+  if avail / lf:getWidth(label) >= 0.85 then return { label }, lf, avail / lf:getWidth(label) end
+  local lines, k = D.twoLines(label, lf, avail)
+  return lines, lf, k
+end
+
+-- текст в две строки: разрез по пробелу (или после дефиса), при котором длинная строка короче всего;
+-- k — во сколько раз сжать строки по ширине, чтобы влезли в avail
+function D.twoLines(label, lf, avail)
+  local best, bw
+  for p, c in label:gmatch("()([ -])") do
+    local a, b = label:sub(1, c == "-" and p or p - 1), label:sub(p + 1)
+    local m = math.max(lf:getWidth(a), lf:getWidth(b))
+    if not bw or m < bw then best, bw = { a, b }, m end
+  end
+  if not best then return { label }, math.min(1, avail / lf:getWidth(label)) end
+  return best, math.min(1, avail / bw)
 end
 D.getFace = getFace
 
@@ -544,6 +603,8 @@ D.getFace = getFace
 local function spriteFor(card)
   local k = card.kind
   if k == "choice" then return card.sprite, card.tint end
+  -- ручной арт (assets/hand*/src/h_<id>) важнее сгенерированного и без подкраски
+  if (k == "enemy" or k == "boss") and S.defs["h_" .. card.id] then return "h_" .. card.id end
   if k == "enemy" then local e = S.enemy[card.id]; if type(e) == "table" then return e[1], e[2] end; return e end
   if k == "shrine" and D.season and S.shrineBy[D.season] then return S.shrineBy[D.season] end
   if k == "trace" then return S.trace[card.id] end
@@ -634,6 +695,10 @@ local function zoneMarks(card, w, h, a) zoneGlow(card, w, h, a) end
 local ST_COL = { poison = { 0.32, 0.62, 0.2 }, blind = { 0.45, 0.33, 0.72 }, stealth = { 0.35, 0.45, 0.65 }, powerless = { 0.85, 0.45, 0.12 }, guard = { 0.45, 0.5, 0.58 }, chill = { 0.3, 0.6, 0.85 },
   mirror = { 0.55, 0.72, 0.88 } }
 D.ST_COL = ST_COL
+-- свои статусы сезонных паков
+local PACK_ST = {}
+for k, d in pairs(G.STATUSES) do PACK_ST[#PACK_ST + 1] = k; ST_COL[k] = d.color or { 0.6, 0.5, 0.7 } end
+table.sort(PACK_ST)
 local function statusIcon(k, x, y, r, a, col)
   col = col or { 1, 1, 1 }
   lg.setColor(col[1], col[2], col[3], a)
@@ -668,6 +733,22 @@ local function statusIcon(k, x, y, r, a, col)
     lg.setColor(bg[1], bg[2], bg[3], a)
     lg.setLineWidth(math.max(1, r * 0.22))
     lg.line(x - r * 0.3, y + r * 0.1, x + r * 0.15, y - r * 0.45)
+  elseif G.STATUSES[k] then
+    -- свой статус: звезда/круг по форме из пака (shape = "star" | "ring" | "dot")
+    local sh = G.STATUSES[k].shape
+    if sh == "star" then
+      local pts = {}
+      for i = 0, 9 do
+        local an = -math.pi / 2 + i * math.pi / 5
+        local rr = (i % 2 == 0) and r or r * 0.45
+        pts[#pts + 1] = x + math.cos(an) * rr; pts[#pts + 1] = y + math.sin(an) * rr
+      end
+      lg.polygon("fill", pts)
+    elseif sh == "ring" then
+      lg.setLineWidth(math.max(1, r * 0.3)); lg.circle("line", x, y, r * 0.7)
+    else
+      lg.circle("fill", x, y, r * 0.7)
+    end
   end
 end
 D.statusIcon = statusIcon
@@ -693,6 +774,7 @@ function D.ember(x, y, r, a)
   lg.polygon("fill", x, y - r * 0.35, x + r * 0.4, y + r * 0.35, x, y + r * 0.8, x - r * 0.4, y + r * 0.35)
 end
 local ST_ORDER = { "poison", "blind", "powerless", "chill", "stealth", "guard" }
+for _, k in ipairs(PACK_ST) do ST_ORDER[#ST_ORDER + 1] = k end
 
 local function valueText(card, shownV)
   local k = card.kind
@@ -701,6 +783,7 @@ local function valueText(card, shownV)
     return tostring(shownV or card.v)
   end
   if k == "trace" and G.TRACES[card.id].fx and G.TRACES[card.id].fx ~= "slide" then return tostring(card.v) end
+  if G.CARD_KINDS[k] and card.v then return tostring(shownV or card.v) end
 end
 
 local function labelFor(card)
@@ -722,7 +805,8 @@ local function labelFor(card)
   elseif k == "blade" then return "Клинок"
   elseif k == "shrine" then return (D.season == "newyear") and "Ёлка" or "Портал"
   elseif k == "gift" then return "Подарок"
-  elseif k == "trace" then return G.TRACES[card.id].name end
+  elseif k == "trace" then return G.TRACES[card.id].name
+  elseif G.CARD_KINDS[k] then return G.CARD_KINDS[k].name end
 end
 
 -- пиксельная плашка
@@ -825,11 +909,13 @@ function D.card(card, o, pass)
     if pass then lg.pop(); return end
   end
 
-  -- картинка в окне
+  -- картинка в окне; крупный ручной арт (assets/hand) — на всю карту, текст на подложках
   local name, tint = spriteFor(card)
+  local full = D.isFullArt(name)
   if name and not D.skip.sprite and (not pass or pass == "ground" or pass == "sprite") then
     -- картинка по центру окна (у монстра снизу место под схему удара)
-    local bottom = h / 2 - BOT - 6
+    -- без подписи картинке достаётся и нижнее поле
+    local bottom = h / 2 - (label and BOT + 6 or 14)
     local top = fy + TOP + 4
     local maxW = w - 26
     local lo, hi = 3, 5
@@ -837,6 +923,7 @@ function D.card(card, o, pass)
     if card.loot then lo, hi = 5, 6 end
     if card.kind == "enemy" then hi = 6 end
     if name == "portal" then lo, hi = 1, 2 end
+    if full then top, bottom, maxW, lo, hi = fy + 5, h / 2 - 5, w - 8, 1, 3 end
     local sc = S.fit(name, maxW, bottom - top, lo, hi)
     local sh = (S.defs[name] and S.defs[name].bh or 10) * sc
     local ground = math.floor(top + (bottom - top + sh) / 2 + 0.5)
@@ -894,7 +981,12 @@ function D.card(card, o, pass)
     plus = plus or tfx == "trophy"
     local txt = (plus and "+" or "") .. vt
     local tw = (big and A.fonts.card34 or A.fonts.card22):getWidth(txt)
-    if not pass or onlyText then index(txt, fx + 13, fy + TOP / 2 + 2, cat.dark and cat.ink or inkFor(sk), a, big) end
+    if not pass or onlyText then
+      -- на крупном арте без подложек: текст с обводкой цвета бумаги карты
+      if full then OUT = cat.dark and DARK_OUT or LIGHT_PLATE end
+      index(txt, fx + 13, fy + TOP / 2 + 2, cat.dark and cat.ink or inkFor(sk), a, big)
+      OUT = nil
+    end
     local over = cat.dark and cat.ink or nil
     if onlyText then
     elseif big then
@@ -902,6 +994,17 @@ function D.card(card, o, pass)
     else
       suit(sk, fx + 13 + tw + 11, fy + TOP / 2 + 2, a, 16, over)
     end
+  end
+  if full and label and (not pass or onlyText) then
+    -- подложка под имя: на две строки — выше (та же логика выбора, что в cardLabel)
+    local avail, lf = w - 48, A.fonts.ui14
+    if lf:getWidth(label) > avail then lf = A.fonts.ui12 end
+    local two = avail / lf:getWidth(label) < 0.85
+    local ph = two and (2 * (lf:getHeight() - 2) + 8) or (BOT - 10)
+    local py = two and (h / 2 - BOT / 2 - (lf:getHeight() - 2) - 10) or (h / 2 - BOT + 4)
+    OUT = cat.dark and DARK_OUT or LIGHT_PLATE
+    cardLabel(label, w, h, a, cat.ink)
+    OUT = nil
   end
   if onlyText then lg.pop(); return end
   corners(w, h, cat.dark and cat.ink or col, a, vt ~= nil, hasStatus, true)
@@ -979,18 +1082,18 @@ function D.hero(o, heroName, heroId)
   local hpw = o.hp and index(tostring(o.hp), fx + 27, ty, INK_RED, 1)
   if armor then
     local s = tostring(o.armor)
-    lg.setColor(0.3, 0.36, 0.44)
-    lg.print(s, w / 2 - 25 - f22:getWidth(s), ty - f22:getHeight() / 2)
+    lg.setFont(f22)
+    oprint(s, w / 2 - 25 - f22:getWidth(s), ty - f22:getHeight() / 2, 0, 1, 1, { 0.3, 0.36, 0.44 }, 1)
   end
   local mw
   if mana then
-    local mc = (o.mana or 0) >= o.cost and { 0.2, 0.42, 0.95 } or { 0.22, 0.36, 0.7 }
+    local mc = (o.mana or 0) >= o.cost and { 0.16, 0.36, 0.86 } or { 0.16, 0.25, 0.52 }
     mw = index(tostring(o.mana or 0), fx + 27, my, mc, 1)
   end
   lg.setFont(A.fonts.ui12)
-  lg.setColor(INK[1], INK[2], INK[3], 0.6)
-  if o.hp then lg.print("/" .. o.maxHp, fx + 28 + hpw, fy + TOP / 2 - 1) end
-  if mana then lg.print("/" .. o.cost, fx + 28 + mw, my - 3) end
+  lg.setColor(INK[1], INK[2], INK[3], 1)
+  if o.hp then oprint("/" .. o.maxHp, fx + 28 + hpw, fy + TOP / 2 - 1, 0, 1, 1, INK, 1) end
+  if mana then oprint("/" .. o.cost, fx + 28 + mw, my - 3, 0, 1, 1, INK, 1) end
   -- статусы прямо на карте: оттенок + значки с числом у левого края
   local st = o.st or {}
   if (st.poison or 0) > 0 then
@@ -1031,7 +1134,7 @@ function D.icon(name, x, y, size, tint, a)
   if not d then return end
   local sc = S.fit(name, size, size, 1, 6)
   if tint then lg.setColor(tint[1], tint[2], tint[3], a or 1) else lg.setColor(1, 1, 1, a or 1) end
-  S.draw(name, x, y + d.bh * sc / 2, { scale = sc, frame = (name:match("^chest") and 1) or nil })
+  S.draw(name, x, y + d.bh * sc / 2, { scale = sc, frame = (name:match("^chest") or name == "coin") and 1 or nil })
 end
 
 -- иконка предмета

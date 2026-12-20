@@ -377,6 +377,22 @@ I.sets = {
   } },
 }
 
+-- сезонные паки: предметы и наборы только своего сезона
+for _, pack in ipairs(require("core.data.packs").list) do
+  for id, it in pairs(pack.items or {}) do
+    assert(not I.list[id], "предмет " .. id .. " уже есть"); it.season = pack.id; I.list[id] = it
+  end
+  local sids = {}
+  for id in pairs(pack.sets or {}) do sids[#sids + 1] = id end
+  table.sort(sids)
+  for _, id in ipairs(pack.sets and (pack.setOrder or sids) or {}) do
+    local st = pack.sets[id]
+    st.season = pack.id; I.sets[id] = st; I.setOrder[#I.setOrder + 1] = id
+  end
+end
+
+require("core.data.friends_names").apply("items", I.list)   -- мемные имена (только для друзей)
+
 I.rarityWeights = { common = 58, rare = 27, epic = 11, legendary = 4 }
 
 return I

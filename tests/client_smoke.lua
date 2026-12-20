@@ -4,7 +4,7 @@ local function mock(name)
   local m = {}
   return setmetatable(m, {
     __index = function(t, k)
-      local f = function(...) return mock(name .. "." .. k) end
+      local f = mock(name .. "." .. k)
       rawset(t, k, f)
       return f
     end,
@@ -29,12 +29,34 @@ love.graphics.isActive = function() return true end
 love.timer = mock("timer")
 love.timer.getTime = os.clock
 love.timer.getFPS = function() return 60 end
+love.timer.getDelta = function() return 1 / 60 end
 love.math = mock("math")
-love.math.random = function(a, b) if a then return math.random(a, b) end return math.random() end
+love.math.random = function(a, b) if a and b then return math.random(a, b) elseif a then return math.random(a) end return math.random() end
+love.math.noise = function() return 0.5 end
 love.math.newRandomGenerator = function() return rg end
 love.image = mock("image")
 love.event = mock("event")
 love.handlers = {}
+love.system = mock("system")
+love.system.getOS = function() return "Linux" end
+love.filesystem = mock("filesystem")
+love.filesystem.lines = function(p) return io.lines(p) end
+love.filesystem.getInfo = function(p) local f = io.open(p); if f then f:close(); return { type = "file" } end end
+love.filesystem.read = function(p) local f = io.open(p, "rb"); if not f then return nil end; local d = f:read("*a"); f:close(); return d end
+love.filesystem.write = function() return true end
+love.filesystem.append = function() return true end
+local function imgdata()
+  local d = mock("imagedata")
+  d.getDimensions = function() return 1024, 1024 end
+  d.getWidth = function() return 1024 end
+  d.getHeight = function() return 1024 end
+  d.getPixel = function() return 1, 1, 1, 1 end
+  return d
+end
+love.image = mock("image")
+love.image.newImageData = function() return imgdata() end
+love.graphics.newImage = function() local i = mock("img"); i.getDimensions = function() return 1024, 1024 end; i.getWidth = function() return 1024 end; i.getHeight = function() return 1024 end; return i end
+love.window = mock("window")
 love.arg = { parseGameArguments = function(a) return a end }
 
 dofile("main.lua")
@@ -43,7 +65,7 @@ local G = require("core.game")
 
 local total = 0
 for seed = 1, tonumber(arg[1] or 6) do
-  love.load({ "--bot", "--seed", tostring(seed * 31) })
+  love.load({ "--bot", "--seed", tostring(seed * 31), "--tower", os.getenv("SMOKE_TOWER") or "tower" })
   local frames = 0
   local s
   repeat

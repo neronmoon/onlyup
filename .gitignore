@@ -13,8 +13,11 @@ docs/asset-review/
 .play/
 # атласы из лицензированных паков (зимние монстры, мебель Комнаты): в публичный репозиторий не кладём
 assets/room/
-assets/seasons/
+assets/seasons/newyear/
 server/leaderboard/.wrangler/
 # версию кладёт в архив сборка (edition.lua); в рабочей папке её быть не должно
 edition_id.lua
 dist/
+__pycache__/
+# шоукейс 20 МБ, собирается заново: python3 tools/showcase.py
+docs/showcase.html

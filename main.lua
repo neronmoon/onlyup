@@ -54,9 +54,12 @@ local function parseArgs(args)
     elseif a == "--menushot" then o.menushot = true
     elseif a == "--selshot" then o.selshot = true
   elseif a == "--roomshot" then o.roomshot = true
+    elseif a == "--cards" then o.cards = args[i + 1] or "all"; i = i + 1
+    elseif a == "--seasonshot" then o.seasonshot = args[i + 1]; o.tower = args[i + 1]; o.scene = "run"; i = i + 1
   elseif a == "--icetest" then o.icetest = true
   elseif a == "--sheet" then o.sheet = true
   elseif a == "--infotest" then o.infotest = true
+  elseif a == "--textfit" then o.textfit = true
   elseif a == "--invtest" then o.invtest = true
   elseif a == "--transtest" then o.transtest = true
     elseif a == "--tipshot" then o.tipshot = true; o.dragtest = true; o.notdrag = true
@@ -205,6 +208,31 @@ local function startRun()
     locked = (not app.allOpen) and M.lockedItems(app.profile) or nil,
     novice = (not PF.readonly) and M.isNovice(app.profile, heroId) })
   AN.startRun(app.state, (not PF.readonly) and M.isNovice(app.profile, heroId))
+  -- SHOT_ENEMIES=id,id: для скриншотов поставить на поле нужных монстров (заменяет первые карты)
+  if PF.readonly and os.getenv("SHOT_ENEMIES") then
+    local ids, tmpl, slots = {}, nil, {}
+    for id in os.getenv("SHOT_ENEMIES"):gmatch("[^,]+") do ids[#ids + 1] = id end
+    for r, row in pairs(app.state.board) do
+      for c, card in pairs(row) do
+        if card.kind == "enemy" and not tmpl then tmpl = card end
+        if card.kind ~= "path" then slots[#slots + 1] = { r, c } end
+      end
+    end
+    table.sort(slots, function(a, b) return a[1] == b[1] and a[2] < b[2] or a[1] < b[1] end)
+    for i, id in ipairs(ids) do
+      local sl = slots[i]
+      if sl and tmpl then
+        -- меняем карту на месте (та же таблица — на неё уже ссылаются события раздачи)
+        local card = app.state.board[sl[1]][sl[2]]
+        local copy = {}
+        for k, v in pairs(tmpl) do copy[k] = v end
+        local lx = card.lx
+        for k in pairs(card) do card[k] = nil end
+        for k, v in pairs(copy) do card[k] = v end
+        card.id, card.lx = id, lx
+      end
+    end
+  end
   V.coachProfile = app.profile
   V.coachSave = function() if not PF.readonly then PF.save(app.profile) end end
   app.liveAch = {}
@@ -346,7 +374,7 @@ function love.load(args)
     return
   end
   D.S.load()
-  PF.readonly = app.opts.bench or app.opts.transtest or app.opts.invtest or app.opts.infotest or app.opts.icetest or app.opts.roomshot or app.opts.selshot or app.opts.bot or app.opts.shots or app.opts.dragtest or app.opts.rewardshot or app.opts.pathshot
+  PF.readonly = app.opts.cards or app.opts.seasonshot or app.opts.bench or app.opts.transtest or app.opts.invtest or app.opts.infotest or app.opts.textfit or app.opts.icetest or app.opts.roomshot or app.opts.selshot or app.opts.bot or app.opts.shots or app.opts.dragtest or app.opts.rewardshot or app.opts.pathshot
   app.allOpen = app.opts.bot or app.opts.shots or app.opts.dragtest
   if app.opts.rewardshot or app.opts.pathshot then app.profile = M.migrate(M.newProfile()); M.ensureDaily(app.profile, PF.today())
   else app.profile = PF.load(); M.syncUnlocks(app.profile) end
@@ -392,7 +420,7 @@ MU.NET = NET
     love.event.quit()
     return
   end
-  if app.opts.bot or app.opts.shots or app.opts.scene == "run" or app.opts.dragtest or app.opts.icetest or app.opts.infotest or app.opts.invtest then startRun() end
+  if app.opts.bot or app.opts.shots or app.opts.scene == "run" or app.opts.dragtest or app.opts.icetest or app.opts.infotest or app.opts.textfit or app.opts.invtest then startRun() end
   if app.opts.scene == "menu" then app.scene = "menu" end
 end
 
@@ -717,6 +745,13 @@ function love.update(dt)
     if app.iv_t > 1.6 and not app.iv2 then app.iv2 = true; lg.captureScreenshot("inv_box.png") end
     if app.iv_t > 1.9 then love.event.quit() end
   end
+  -- --textfit: тексты влезают в рамки и не налезают друг на друга (client/textfit.lua)
+  if app.opts.textfit and not app.tfDone and (app.tf_t or 0) > 0.5 then
+    app.tfDone = true
+    require("client.textfit").run(app)
+    love.event.quit()
+  end
+  if app.opts.textfit then app.tf_t = (app.tf_t or 0) + dt end
   -- --infotest: описание каждой карты каждого вида (ловит ошибки в infoSpec)
   if app.opts.infotest and not app.itDone then
     app.itDone = true
@@ -725,6 +760,7 @@ function love.update(dt)
     for id, def in pairs(G.Enemies.list) do cards[#cards + 1] = { kind = "enemy", id = id, v = 3, zone = def.zone or "front", status = def.status } end
     for _, b in ipairs(G.Enemies.bosses) do cards[#cards + 1] = { kind = "boss", id = b.id, name = b.name, v = 10 }; cards[#cards + 1] = { kind = "boss", id = b.id, name = b.name, v = 0 } end
     for _, k in ipairs({ "gold", "potion", "shield", "mana", "heart", "gift", "toxin", "blade", "shrine", "merchant", "ritual_gift", "ritual_omen" }) do cards[#cards + 1] = { kind = k, v = 2 } end
+    for k in pairs(G.CARD_KINDS) do cards[#cards + 1] = { kind = k, v = 2 } end
     for id in pairs(G.Items.list) do cards[#cards + 1] = { kind = "item", id = id, v = 0 } end
     for _, c in ipairs(cards) do
       local ok, err = pcall(V.infoSpec, { card = c, r = 1, c = 1 })
@@ -754,6 +790,145 @@ function love.update(dt)
     once(3, tonumber(os.getenv("ICE_T") or 16) + 0.25, function() lg.captureScreenshot("ice_2.png") end)
     once(4, tonumber(os.getenv("ICE_T") or 16) + 3, function() print("BUSY", V.busy(), app.state.turn, "FPS", love.timer.getFPS()); lg.captureScreenshot("ice_3.png") end)
     once(5, tonumber(os.getenv("ICE_T") or 16) + 3.3, function() love.event.quit() end)
+  end
+  -- --cards <сезон|all>: настоящие карты всех монстров и боссов сезона листами -> cards_<сезон>_<стр>_f<кадр>.png
+  -- (4 кадра анимации с шагом 0.15 с). CARDS_IDS=id,id — только эти. Для проверки арта и шоукейса.
+  if app.opts.cards then
+    app.cd_t = (app.cd_t or 0) + dt
+    local frame = app.cd_frame or 0
+    if app.cd_t > 1 + frame * 0.15 and frame < 4 then
+      app.cd_frame = frame + 1
+      local Dr, Gm = require("client.draw"), require("core.game")
+      local E = Gm.Enemies
+      local want = app.opts.cards
+      local pre = { magic = "mg_", void = "vd_", dragons = "dr_", newyear = "ny_" }
+      local function inSeason(id)
+        if want == "all" then return true end
+        if pre[want] then return id:sub(1, #pre[want]) == pre[want] end
+        for _, p in pairs(pre) do if id:sub(1, #p) == p then return false end end
+        return true
+      end
+      local only
+      if os.getenv("CARDS_IDS") then only = {}; for id in os.getenv("CARDS_IDS"):gmatch("[^,]+") do only[id] = true end end
+      local mons, boss = {}, {}
+      for id in pairs(E.list) do if inSeason(id) and (not only or only[id]) then mons[#mons + 1] = id end end
+      for _, b in ipairs(E.bosses) do if inSeason(b.id) and (not only or only[b.id]) then boss[#boss + 1] = b end end
+      table.sort(mons)
+      Dr.season = (want ~= "all" and want ~= "dungeon") and want or nil
+      local CW, CH, GAP, COLS = Dr.CW, Dr.CH, 14, 6
+      local cellW, cellH = CW + GAP, CH + GAP
+      local bossW = CW * 3 + 2 * (Dr.GAP or 8)
+      local perPage = COLS * 4
+      local pages = math.max(1, math.ceil(#mons / perPage))
+      local page = 0
+      local function newPage(rows, wide)
+        local cw = wide and (2 * (bossW + GAP) + GAP) or (COLS * cellW + GAP)
+        local cv = lg.newCanvas(cw, rows * cellH + GAP)
+        lg.setCanvas(cv); lg.clear(0.07, 0.06, 0.09, 1)
+        return cv
+      end
+      for p = 1, pages do
+        local slice = {}
+        for i = (p - 1) * perPage + 1, math.min(#mons, p * perPage) do slice[#slice + 1] = mons[i] end
+        if #slice > 0 then
+          page = page + 1
+          local cv = newPage(math.ceil(#slice / COLS))
+          for i, id in ipairs(slice) do
+            local cx = GAP + ((i - 1) % COLS) * cellW + CW / 2
+            local cy = GAP + math.floor((i - 1) / COLS) * cellH + CH / 2
+            Dr.card({ kind = "enemy", id = id, v = 7, zone = E.list[id].zone, status = E.list[id].status }, { x = cx, y = cy, a = 1 })
+          end
+          lg.setCanvas()
+          cv:newImageData():encode("png", string.format("cards_%s_%02d_f%d.png", os.getenv("CARDS_TAG") or want, page, frame))
+        end
+      end
+      -- CARDS_SINGLE=1: ещё и каждая карта отдельным файлом card_<id>_f<кадр>.png (для шоукейса)
+      if os.getenv("CARDS_SINGLE") then
+        local function one(c, w, id)
+          local cv = lg.newCanvas(w + 2 * GAP, CH + 2 * GAP)
+          lg.setCanvas(cv); lg.clear(0, 0, 0, 0)
+          Dr.card(c, { x = GAP + w / 2, y = GAP + CH / 2, a = 1 })
+          lg.setCanvas()
+          cv:newImageData():encode("png", string.format("card_%s_f%d.png", id, frame))
+        end
+        for _, id in ipairs(mons) do one({ kind = "enemy", id = id, v = 7, zone = E.list[id].zone, status = E.list[id].status }, CW, id) end
+        for _, b in ipairs(boss) do one({ kind = "boss", id = b.id, v = 30, name = b.name, trait = b.trait }, bossW, b.id) end
+      end
+      -- CARDS_KINDS=1: ещё лист со всеми прочими картами (виды карт сезонов, следы, яды, сундуки) — проверка подписей
+      if os.getenv("CARDS_KINDS") then
+        local G = require("core.game")
+        local list = {}
+        local seen = {}
+        for k in pairs(G.CARD_KINDS or {}) do list[#list + 1] = { kind = k, v = 3 } end
+        for id in pairs(G.TRACES or {}) do list[#list + 1] = { kind = "trace", id = id, v = 3 } end
+        for k in pairs(require("client.sprites").kind or {}) do if not seen[k] then list[#list + 1] = { kind = k, v = 3 } end end
+        table.sort(list, function(x, y) return (x.kind .. (x.id or "")) < (y.kind .. (y.id or "")) end)
+        -- карты выбора башни: на них спрайт финального босса (бывает крупный ручной арт)
+        for _, sp in ipairs({ "h_mg_darkmaster", "h_mg_rootking", "h_vd_fallen_master", "h_rat", "big_demon" }) do
+          list[#list + 1] = { kind = "choice", id = "level:" .. sp, title = "Коридоры Хогвартса", sprite = sp, cat = "find" }
+        end
+        local rows = math.ceil(#list / COLS)
+        local cv = newPage(rows)
+        for i, c in ipairs(list) do
+          local cx = GAP + ((i - 1) % COLS) * cellW + CW / 2
+          local cy = GAP + math.floor((i - 1) / COLS) * cellH + CH / 2
+          pcall(Dr.card, c, { x = cx, y = cy, a = 1 })
+        end
+        lg.setCanvas()
+        cv:newImageData():encode("png", string.format("cards_%s_kinds_f%d.png", os.getenv("CARDS_TAG") or want, frame))
+      end
+      if #boss > 0 then
+        page = page + 1
+        local cv = newPage(math.ceil(#boss / 2), true)
+        for i, b in ipairs(boss) do
+          local cx = GAP + ((i - 1) % 2) * (bossW + GAP) + bossW / 2
+          local cy = GAP + math.floor((i - 1) / 2) * cellH + CH / 2
+          Dr.card({ kind = "boss", id = b.id, v = 30, name = b.name, trait = b.trait }, { x = cx, y = cy, a = 1 })
+        end
+        lg.setCanvas()
+        cv:newImageData():encode("png", string.format("cards_%s_%02d_f%d.png", os.getenv("CARDS_TAG") or want, page, frame))
+      end
+      if frame == 3 then print("CARDS", want, #mons, "монстров", #boss, "боссов", page, "листов"); love.event.quit() end
+    end
+    return
+  end
+  -- --seasonshot <уровень>: забег на этом уровне (--floor N) и Комната с вещами его сезона -> season_run.png, season_room.png
+  if app.opts.seasonshot then
+    V.coachProfile = nil; V.coach = nil -- без обучающих подсказок на снимке
+    app.sx_t = (app.sx_t or 0) + dt
+    local t = app.sx_t
+    local function once(k, at, f) if t > at and not app["sx" .. k] then app["sx" .. k] = true; f() end end
+    local tag = (os.getenv("SHOT_TAG") or "")
+    once(1, 2.2, function() lg.captureScreenshot("season_run" .. tag .. ".png") end)
+    once(2, 2.4, function()
+      local R = require("core.data.room")
+      local S = require("core.data.seasons")
+      local sid = S.seasonOf(app.opts.seasonshot)
+      local room = R.newRoom(); room.size = 3; room.light = 3
+      local x = 5
+      local function rng(n) x = (x * 48271 + 11) % 2147483647; return x % n + 1 end
+      local list = {}
+      -- вещи именно этой башни (src = id башни; у Подземелья src = "dungeon")
+      local lv = app.opts.seasonshot
+      for _, it in ipairs(R.items) do
+        if it.src == lv or (it.src == "dungeon" and sid == "dungeon") then list[#list + 1] = it; app.profile.decor[it.id] = 2 end
+      end
+      for _, it in ipairs(list) do
+        for _ = 1, 60 do
+          local p = { id = it.id, x = rng(10) - 1, y = rng(10) - 1, rot = 0 }
+          if it.kind == "wall" then p.wall = rng(2); p.y = p.wall end
+          if R.canPlace(room, it, p.x, p.wall or p.y, p.rot) then
+            if it.kind == "wall" then p.y = 0 end
+            room.placed[#room.placed + 1] = p
+            break
+          end
+        end
+      end
+      app.profile.room = room
+      RM.open()
+    end)
+    once(3, 3.2, function() lg.captureScreenshot("season_room" .. tag .. ".png") end)
+    once(4, 3.4, function() love.event.quit() end)
   end
   -- --roomshot: Комната с примерной коллекцией, отделка, гости
   if app.opts.roomshot then
@@ -800,6 +975,7 @@ function love.update(dt)
     once("dr", 6.4, function() SEL.release(352, 575) end)
     once("tr", 6.7, function() lg.captureScreenshot("sel_trans.png") end)
     once("r1", 7.4, function() SEL.goStep("ritual"); end)
+    once("r1s", 7.75, function() lg.captureScreenshot("sel_ritual.png") end)
     once("r2", 7.8, function() SEL.press(400, 565); SEL.move(300, 565); SEL.move(200, 565) end)
     once("r3", 7.9, function() lg.captureScreenshot("sel_swipe.png"); SEL.release(200, 565) end)
     once("r4", 8.0, function() lg.captureScreenshot("sel_swipe2.png") end)
@@ -975,6 +1151,7 @@ function love.draw()
     if bm ~= "noboard" and bm ~= "bare" then V.drawBoard() end
     FX.drawParticles()
     FX.drawFloaters()
+    V.BK.draw()
     lg.pop()
     if V.snow then V.SN.drawFront() end
     if bm ~= "nohud" and bm ~= "bare" then V.drawHud(); FX.drawFloaters("hud") end
