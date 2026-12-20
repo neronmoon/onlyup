@@ -496,11 +496,11 @@ return {
 
   room = {
     -- Библиотека Хогвартса
-    { id = "mg_r_bookcase", name = "Шкаф Запретной секции", kind = "floor", w = 2, d = 1, rarity = "common", src = "mg_library" },
+    { id = "mg_r_bookcase", name = "Шкаф Запретной секции", kind = "floor", w = 2, d = 1, rarity = "common", src = "mg_library", on = false },
     { id = "mg_r_lectern", name = "Пюпитр мадам Пинс", kind = "floor", w = 1, d = 1, rarity = "common", src = "mg_library" },
     { id = "mg_r_candles", name = "Парящие свечи Большого зала", kind = "small", w = 1, d = 1, rarity = "common", src = "mg_library" },
     { id = "mg_r_tomes", name = "Стопка книг Локонса", kind = "small", w = 1, d = 1, rarity = "common", src = "mg_library" },
-    { id = "mg_r_ladder", name = "Библиотечная лесенка", kind = "floor", w = 1, d = 1, rarity = "common", src = "mg_library" },
+    { id = "mg_r_ladder", name = "Библиотечная лесенка", kind = "floor", w = 1, d = 1, rarity = "common", src = "mg_library", on = false },
     { id = "mg_r_globe", name = "Школьный телескоп", kind = "floor", w = 1, d = 1, rarity = "rare", src = "mg_library" },
     { id = "mg_r_floatbooks", name = "Распределяющая шляпа на полке", kind = "wall", w = 1, d = 1, rarity = "rare", src = "mg_library", high = true },
     { id = "mg_r_chained", name = "Книга на цепи", kind = "floor", w = 1, d = 1, rarity = "gold", src = "mg_library" },
@@ -510,18 +510,18 @@ return {
     { id = "mg_r_wateringcan", name = "Лейка профессора Стебль", kind = "small", w = 1, d = 1, rarity = "common", src = "mg_greenhouse" },
     { id = "mg_r_glowshrooms", name = "Бубонтюберы в горшке", kind = "small", w = 1, d = 1, rarity = "common", src = "mg_greenhouse" },
     { id = "mg_r_mossrug", name = "Ковёр из Запретного леса", kind = "carpet", w = 3, d = 2, rarity = "common", src = "mg_greenhouse" },
-    { id = "mg_r_terrarium", name = "Ящик с соплохвостами", kind = "floor", w = 1, d = 1, rarity = "rare", src = "mg_greenhouse" },
+    { id = "mg_r_terrarium", name = "Ящик с соплохвостами", kind = "floor", w = 1, d = 1, rarity = "rare", src = "mg_greenhouse", surface = 22 },
     { id = "mg_r_rootpot", name = "Горшок с мандрагорой", kind = "small", w = 1, d = 1, rarity = "rare", src = "mg_greenhouse" },
-    { id = "mg_r_moontree", name = "Гремучая ива (саженец)", kind = "floor", w = 2, d = 2, rarity = "gold", src = "mg_greenhouse" },
+    { id = "mg_r_moontree", name = "Гремучая ива (саженец)", kind = "floor", w = 2, d = 2, rarity = "gold", src = "mg_greenhouse", on = false },
     -- Коридоры Хогвартса
-    { id = "mg_r_armor", name = "Доспехи из коридора", kind = "floor", w = 1, d = 1, rarity = "common", src = "mg_halls" },
+    { id = "mg_r_armor", name = "Доспехи из коридора", kind = "floor", w = 1, d = 1, rarity = "common", src = "mg_halls", on = false },
     { id = "mg_r_portrait", name = "Портрет Полной Дамы", kind = "wall", w = 1, d = 1, rarity = "common", src = "mg_halls" },
     { id = "mg_r_banner", name = "Знамя Гриффиндора", kind = "wall", w = 1, d = 1, rarity = "common", src = "mg_halls", high = true },
     { id = "mg_r_cauldron", name = "Котёл с Оборотным зельем", kind = "floor", w = 1, d = 1, rarity = "common", src = "mg_halls" },
     { id = "mg_r_runner", name = "Дорожка Большого зала", kind = "carpet", w = 4, d = 1, rarity = "common", src = "mg_halls" },
     { id = "mg_r_hourglass", name = "Часы факультетских очков", kind = "small", w = 1, d = 1, rarity = "rare", src = "mg_halls" },
-    { id = "mg_r_owlperch", name = "Букля на жёрдочке", kind = "floor", w = 1, d = 1, rarity = "rare", src = "mg_halls", back = true },
-    { id = "mg_r_fireplace", name = "Камин для летучего пороха", kind = "floor", w = 2, d = 1, rarity = "gold", src = "mg_halls" },
+    { id = "mg_r_owlperch", name = "Букля на жёрдочке", kind = "floor", w = 1, d = 1, rarity = "rare", src = "mg_halls", back = true, on = false },
+    { id = "mg_r_fireplace", name = "Камин для летучего пороха", kind = "floor", w = 2, d = 1, rarity = "gold", src = "mg_halls", on = false },
   },
 
   -- выкрики (client/barks.lua): цитаты и манера персонажей из книг (РОСМЭН); стили — см. client/barks.lua

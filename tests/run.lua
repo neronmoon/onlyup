@@ -702,7 +702,7 @@ test("room: placement, carpets, small on tables, walls", function()
   local tbl = R.byId.table_wood
   assert(R.canPlace(room, tbl, 0, 0, 0))
   room.placed[#room.placed + 1] = { id = "table_wood", x = 0, y = 0, rot = 0 }
-  assert(not R.canPlace(room, R.byId.chair_wood, 1, 1, 0), "chair on table cell")
+  assert(not R.canPlace(room, R.byId.bed_single, 0, 0, 0), "bed does not fit on a table")
   local ok, host = R.canPlace(room, R.byId.coffee, 1, 1, 0)
   assert(ok and host == room.placed[1], "cup on table")
   room.placed[#room.placed + 1] = { id = "coffee", x = 1, y = 1, rot = 0 }
@@ -714,6 +714,48 @@ test("room: placement, carpets, small on tables, walls", function()
   room.placed[#room.placed + 1] = { id = "mirror", x = 2, y = 0, wall = 1, rot = 0 }
   assert(not R.canPlace(room, R.byId.mirror, 2, 1, 0), "same wall slot")
   assert(R.canPlace(room, R.byId.mirror, 2, 2, 0), "other wall")
+end)
+
+test("room: things stack on each other and move together", function()
+  local R = require("core.data.room")
+  local room = R.newRoom()
+  local function put(id, x, y)
+    local ok, host = R.canPlace(room, R.byId[id], x, y, 0)
+    assert(ok, id .. " at " .. x .. "," .. y)
+    local p = { id = id, rot = 0 }
+    R.moveTo(room, p, x, y)
+    return p, host
+  end
+  local bed = put("bed_wood", 0, 0)
+  local plaid, h1 = put("ny_blanket_red", 1, 1)
+  eq(h1, bed); eq(R.hostOf(room, plaid), bed)
+  local tbl = put("table_wood", 3, 3)
+  local laptop, h2 = put("laptop", 4, 4)
+  eq(h2, tbl)
+  -- три этажа: подарок на подарке на коробке
+  local box = put("box", 5, 0)
+  local g1 = put("ny_box_small", 5, 0)
+  local g2 = put("ny_box_blue_small", 5, 0)
+  eq(R.hostOf(room, g2), g1); eq(R.hostOf(room, g1), box)
+  eq(R.liftOf(room, g2), R.byId.box.surface + R.byId.ny_box_small.surface)
+  -- на ноутбук (нет верха) ничего не ставится
+  assert(not R.canPlace(room, R.byId.coffee, 4, 4, 0), "nothing on a laptop")
+  -- стол переезжает с ноутбуком
+  assert(R.canPlace(room, R.byId.table_wood, 4, 0, 0, tbl) == false, "table onto the box column")
+  assert(R.canPlace(room, R.byId.table_wood, 2, 4, 0, tbl), "table moves left")
+  R.moveTo(room, tbl, 2, 4)
+  eq(laptop.x, 3); eq(laptop.y, 5); eq(R.hostOf(room, laptop), tbl)
+  -- коробку со стопкой можно перенести на стол целиком
+  assert(R.canPlace(room, R.byId.box, 2, 4, 0, box), "box onto table")
+  R.moveTo(room, box, 2, 4)
+  eq(R.hostOf(room, box), tbl); eq(R.hostOf(room, g2), g1); eq(g2.x, 2)
+  eq(#R.stackOf(room, tbl), 5)
+  -- старые сохранения: мелочь раньше стола в списке — после normalize стоит на нём
+  local old = { size = 1, placed = { { id = "coffee", x = 1, y = 1, rot = 0 }, { id = "table_wood", x = 0, y = 0, rot = 0 } } }
+  R.normalize(old)
+  eq(R.hostOf(old, old.placed[2]).id, "table_wood")
+  local r2 = R.decode(R.encode(room, {}))
+  eq(R.hostOf(r2, r2.placed[#r2.placed]).id, "ny_box_small")
 end)
 
 test("room: encode/decode keeps layout, finish and origin", function()

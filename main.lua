@@ -54,6 +54,8 @@ local function parseArgs(args)
     elseif a == "--menushot" then o.menushot = true
     elseif a == "--selshot" then o.selshot = true
   elseif a == "--roomshot" then o.roomshot = true
+  elseif a == "--stacktest" then o.stacktest = true
+  elseif a == "--stacksheet" then o.stacksheet = true
     elseif a == "--cards" then o.cards = args[i + 1] or "all"; i = i + 1
     elseif a == "--seasonshot" then o.seasonshot = args[i + 1]; o.tower = args[i + 1]; o.scene = "run"; i = i + 1
   elseif a == "--icetest" then o.icetest = true
@@ -390,7 +392,7 @@ function love.load(args)
     return
   end
   D.S.load()
-  PF.readonly = app.opts.cards or app.opts.seasonshot or app.opts.bench or app.opts.transtest or app.opts.invtest or app.opts.infotest or app.opts.textfit or app.opts.icetest or app.opts.roomshot or app.opts.selshot or app.opts.bot or app.opts.shots or app.opts.dragtest or app.opts.rewardshot or app.opts.pathshot
+  PF.readonly = app.opts.stacktest or app.opts.stacksheet or app.opts.cards or app.opts.seasonshot or app.opts.bench or app.opts.transtest or app.opts.invtest or app.opts.infotest or app.opts.textfit or app.opts.icetest or app.opts.roomshot or app.opts.selshot or app.opts.bot or app.opts.shots or app.opts.dragtest or app.opts.rewardshot or app.opts.pathshot
   app.allOpen = app.opts.bot or app.opts.shots or app.opts.dragtest
   if app.opts.rewardshot or app.opts.pathshot then app.profile = M.migrate(M.newProfile()); M.ensureDaily(app.profile, PF.today())
   else app.profile = PF.load(); M.syncUnlocks(app.profile) end
@@ -945,6 +947,111 @@ function love.update(dt)
     end)
     once(3, 3.2, function() lg.captureScreenshot("season_room" .. tag .. ".png") end)
     once(4, 3.4, function() love.event.quit() end)
+  end
+  -- --stacksheet: подставки по четыре в комнате, на каждой вещь сверху -> stacksheet_NN.png
+  -- SHEET_HOSTS=id,id (по умолчанию все с surface), SHEET_SURF=id:26,id:14 — подобрать высоту без правки данных,
+  -- SHEET_TOP=id — что ставить сверху (по умолчанию маленький подарок)
+  if app.opts.stacksheet then
+    app.ss2_t = (app.ss2_t or 0) + dt
+    local R = require("core.data.room")
+    if not app.ss2 then
+      for id, v in (os.getenv("SHEET_SURF") or ""):gmatch("([%w_]+):(%d+)") do if R.byId[id] then R.byId[id].surface = tonumber(v) end end
+      local hosts = {}
+      if os.getenv("SHEET_HOSTS") then for id in os.getenv("SHEET_HOSTS"):gmatch("[^,]+") do hosts[#hosts + 1] = id end
+      else for _, it in ipairs(R.items) do if it.surface and not it.retired then hosts[#hosts + 1] = it.id end end end
+      app.ss2 = { hosts = hosts, page = 0, top = os.getenv("SHEET_TOP") or "ny_box_small" }
+    end
+    local S = app.ss2
+    -- SHEET_SCENE=id:x:y,id:x:y: одна сцена, вещи ставятся по очереди, как пальцем (с подставкой под ними)
+    if os.getenv("SHEET_SCENE") and not S.scene then
+      S.scene = true
+      local room = R.newRoom(); room.size = 1
+      for id, x, y in os.getenv("SHEET_SCENE"):gmatch("([%w_]+):(%d+):(%d+)") do
+        local p = { id = id, rot = 0 }
+        local ok, host = R.canPlace(room, R.byId[id], tonumber(x), tonumber(y), 0)
+        print("SCENE", id, x, y, ok, host and host.id or "-")
+        if ok then R.moveTo(room, p, tonumber(x), tonumber(y)) end
+      end
+      app.profile.room = room
+      RM.open()
+      S.hosts = { "scene" }
+      S.page, S.shotAt = 0, app.ss2_t + 0.3
+      return
+    end
+    if not S.shotAt then
+      local per = os.getenv("SHEET_ONE") and 1 or 4
+      local from = S.page * per + 1
+      if not S.hosts[from] then
+        S.endAt = S.endAt or app.ss2_t + 0.5
+        if app.ss2_t > S.endAt then love.event.quit() end
+        return
+      end
+      local room = R.newRoom(); room.size = 1
+      local spots = { { 0, 0 }, { 3, 0 }, { 0, 3 }, { 3, 3 } }
+      for k = 0, per - 1 do
+        local id = S.hosts[from + k]
+        if id then
+          local it = R.byId[id]
+          local p = { id = id, x = per == 1 and 1 or spots[k + 1][1], y = per == 1 and 1 or spots[k + 1][2], rot = 0 }
+          room.placed[#room.placed + 1] = p
+          local ti = R.byId[S.top]
+          local w, d = R.footprint(it, 0)
+          -- вещь сверху на каждую клетку подставки: видно, ровно ли стоит вся плоскость
+          for cx = 0, w - 1 do for cy = 0, d - 1 do
+            if R.canPlace(room, ti, p.x + cx, p.y + cy, 0) then R.moveTo(room, { id = S.top, rot = 0 }, p.x + cx, p.y + cy) end
+          end end
+          print("SHEET", S.page + 1, k + 1, id, it.surface)
+        end
+      end
+      app.profile.room = room
+      RM.open()
+      S.shotAt = app.ss2_t + 0.3
+    elseif not S.shot and app.ss2_t > S.shotAt then
+      lg.captureScreenshot(string.format("stacksheet_%02d.png", S.page + 1))
+      S.shot = true
+    elseif S.shot and app.ss2_t > S.shotAt + 0.3 then
+      S.page, S.shotAt, S.shot = S.page + 1, nil, nil
+    end
+  end
+  -- --stacktest: перетащить мелочь на каждую подставку, как пальцем; печатает итог и снимает stack_<id>.png
+  if app.opts.stacktest then
+    app.st_t = (app.st_t or 0) + dt
+    local R = require("core.data.room")
+    local hosts = {}
+    for id in (os.getenv("STACK_HOSTS") or "table_wood,coffee_table,bedside,drawer,tv_stand,ny_table_glass"):gmatch("[^,]+") do hosts[#hosts + 1] = id end
+    local small = os.getenv("STACK_ITEM") or "laptop"
+    app.st_i = app.st_i or 1
+    local id = hosts[app.st_i]
+    if not id then love.event.quit(); return end
+    if not app.st_go then
+      app.st_go = true
+      local room = R.newRoom(); room.size = 1
+      room.placed = { { id = id, x = 1, y = 1, rot = 0 }, { id = small, x = 4, y = 5, rot = 0 } }
+      app.profile.room = room
+      RM.open()
+      local hi = R.byId[id]
+      local w, d = R.footprint(hi, 0)
+      -- палец на ноутбуке, тянем так, чтобы его спрайт встал в середину столешницы
+      local sx, sy = RM.screenOf(room, 4.5, 5.5)
+      local tx, ty = RM.screenOf(room, 1 + w / 2, 1 + d / 2)
+      local k = RM.screenOf and (select(2, RM.screenOf(room, 1, 1)) - select(2, RM.screenOf(room, 0, 0))) / 27 or 1
+      ty = ty - (hi.surface or 0) * k
+      RM.pressed(sx, sy - 10)
+      RM.moved(sx + 5, sy - 30)
+      RM.moved(tx, ty + 24)
+      local dg = RM.drag
+      app.st_res = string.format("%s: cell=%s ok=%s", id, dg and dg.cell and (dg.cell.x .. "," .. dg.cell.y) or "nil", tostring(dg and dg.ok))
+      app.st_shot = app.st_t + 0.3
+    elseif app.st_shot and app.st_t > app.st_shot then
+      lg.captureScreenshot("stack_" .. id .. ".png")
+      local dg = RM.drag
+      RM.released(dg and dg.x or 0, dg and dg.y or 0)
+      local lap
+      for _, p in ipairs(app.profile.room.placed) do if p.id == small then lap = p end end
+      local host = lap and R.hostOf(app.profile.room, lap)
+      print("STACK", app.st_res, "-> " .. (lap and (lap.x .. "," .. lap.y) or "?") .. " on " .. (host and host.id or "floor"))
+      app.st_i, app.st_go, app.st_shot = app.st_i + 1, nil, nil
+    end
   end
   -- --roomshot: Комната с примерной коллекцией, отделка, гости
   if app.opts.roomshot then

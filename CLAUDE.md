@@ -15,6 +15,7 @@
 - `luajit tests/client_smoke.lua` — смоук клиента с заглушкой LÖVE.
 - `love . --textfit` (и `EDITION=store`) — тексты: не вылезают за рамки, не налезают друг на друга, контраст и размер (client/textfit.lua); должно быть 0 нарушений, `TEXTFIT_DUMP=1` сохраняет проверенные экраны в папку сохранений.
 - Игру для скриншотов запускать без окна: `tools/headless.sh love . <флаги>` (невидимый sway); `tools/shot.sh <башня> <этаж> <папка>` — забег и Комната башни.
+- Комната, вещи друг на друге: `tools/headless.sh love . --stacktest` — тащит мелочь на подставки «пальцем» и печатает, куда встала; `--stacksheet` (`SHEET_HOSTS`, `SHEET_SURF=id:высота`, `SHEET_ONE=1`, `SHEET_SCENE=id:x:y,…`) — снимки подставок с вещью сверху, чтобы подобрать `surface`.
 - `luajit sim/run.lua <runs> <hero> <depth> [power]` — баланс ботом (env: CG_TOWER, CG_DIFF, CG_UPG=max, CG_MODE=endless). Правки баланса сравнивать с прогоном до правки.
 
 ## Ограничения

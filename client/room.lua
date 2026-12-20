@@ -67,7 +67,7 @@ end
 
 local function myRoom()
   local p = app.profile
-  p.room = p.room or R.newRoom()
+  p.room = R.normalize(p.room or R.newRoom())
   return p.room
 end
 
@@ -96,6 +96,9 @@ local function cellAt(sx, sy)
   local v = (sy - G0.oy) / (HH * G0.k)
   return (u + v) / 2, (v - u) / 2
 end
+
+-- экранная точка угла клетки (i, j) для комнаты room (для тестов ввода)
+function RM.screenOf(room, i, j) geo(room); return iso(i, j) end
 
 local function shade(c, m) return { c[1] * m, c[2] * m, c[3] * m } end
 
@@ -238,9 +241,8 @@ local function drawItem(room, p, a, tint, ox, oy)
   local lx, _ = iso(p.x, p.y + d)
   local rx, _ = iso(p.x + w, p.y)
   local _, by = iso(p.x + w, p.y + d)
-  local host = R.hostOf(room, p)
-  local lift = 0
-  if host then lift = (R.byId[host.id].surface or 0) * k end
+  -- на подставке (стопкой) — выше на высоту всех подставок; у призрака высота задана заранее
+  local lift = (p.lift or R.liftOf(room, p)) * k
   local q = spriteOf(it, p.rot)
   drawQ(q, (lx + rx) / 2 + (ox or 0), by - lift - (it.kind == "carpet" and 0 or 2 * k) + (oy or 0), k, a, tint)
 end
@@ -254,41 +256,54 @@ local function diamond(x, y, w, d, col, mode)
   lg.polygon(mode or "fill", ax, ay, bx, by, cx, cy, dx, dy)
 end
 
+-- нижняя вещь стопки (стоит на полу) и на каком этаже стопки стоит p
+local function rootOf(room, p)
+  local r, lvl, h = p, 0, R.hostOf(room, p)
+  while h and lvl < 20 do r, lvl, h = h, lvl + 1, R.hostOf(room, h) end
+  return r, lvl
+end
+
 local function depthOf(room, p)
   local it = R.byId[p.id]
   if it.kind == "carpet" then return -1000 + p.x + p.y end
-  local w, d = footprint(p)
-  local host = R.hostOf(room, p)
-  if host then
-    local hw, hd = footprint(host)
-    return (host.x + hw) + (host.y + hd) + 0.01 + (p.x + p.y) * 0.001
-  end
-  return (p.x + w) + (p.y + d) + (p.x - p.y) * 0.0001
+  local root, lvl = rootOf(room, p)
+  local w, d = footprint(root)
+  local base = (root.x + w) + (root.y + d) + (root.x - root.y) * 0.0001
+  if lvl == 0 then return base end
+  return base + lvl * 0.01 + (p.x + p.y) * 0.001
 end
 
 -- Порядок рисования вещей на полу. Сумма координат угла (depthOf) ошибается для больших вещей:
 -- стул перед краем кровати 3×3 получал меньшую глубину, и кровать рисовалась поверх него.
 -- Правило изометрии: A позади B, если A целиком дальше по одной из осей (A.x+w <= B.x или A.y+d <= B.y).
--- Мелочь на столе сравнивается по клеткам стола и рисуется после него. Порядок — топологическая
--- сортировка; при равенстве и для ковров — прежняя depthOf.
+-- Стопки сравниваются по нижней вещи; внутри стопки подставка раньше того, что на ней, а соседи
+-- на одной подставке — по своим клеткам. Порядок — топологическая сортировка; при равенстве и для ковров — depthOf.
 function RM.drawOrder(room, list)
   local n = #list
-  local box, dep = {}, {}
+  local info, dep = {}, {}
   for i, p in ipairs(list) do
-    local host = R.hostOf(room, p)
-    local b = host or p
-    local w, d = footprint(b)
-    box[i] = { x = b.x, y = b.y, w = w, d = d, host = host, carpet = R.byId[p.id].kind == "carpet" }
+    local root, lvl = rootOf(room, p)
+    local up = {}
+    local h, g = R.hostOf(room, p), 0
+    while h and g < 20 do up[h] = true; h, g = R.hostOf(room, h), g + 1 end
+    local w, d = footprint(p)
+    local rw, rd = footprint(root)
+    info[i] = { x = p.x, y = p.y, w = w, d = d, root = root, lvl = lvl, up = up,
+      rx = root.x, ry = root.y, rw = rw, rd = rd, carpet = R.byId[p.id].kind == "carpet" }
     dep[i] = depthOf(room, p)
   end
   local function behind(i, j) -- i рисуется раньше j?
-    local a, b = box[i], box[j]
+    local a, b = info[i], info[j]
     if a.carpet ~= b.carpet then return a.carpet end
     if a.carpet then return false end
-    if list[j] == a.host then return false end
-    if list[i] == b.host then return true end
-    if a.host and a.host == b.host then return false end
-    return a.x + a.w <= b.x or a.y + a.d <= b.y
+    if b.up[list[i]] then return true end   -- i — подставка (на любой высоте) под j
+    if a.up[list[j]] then return false end
+    if a.root == b.root then
+      if a.x + a.w <= b.x or a.y + a.d <= b.y then return true end
+      if b.x + b.w <= a.x or b.y + b.d <= a.y then return false end
+      return a.lvl < b.lvl
+    end
+    return a.rx + a.rw <= b.rx or a.ry + a.rd <= b.ry
   end
   local indeg, out = {}, {}
   for i = 1, n do indeg[i], out[i] = 0, {} end
@@ -602,8 +617,9 @@ function RM.draw()
         drawItem(room, { id = it.id, x = 0, y = 0 }, 0.8)
       else
         local w, d = R.footprint(it, dg.rot)
+        local lift = dg.host and (R.liftOf(room, dg.host) + (R.byId[dg.host.id].surface or 0)) or 0
         diamond(dg.cell.x, dg.cell.y, w, d, dg.ok and { 0.4, 1, 0.5, 0.35 } or { 1, 0.35, 0.3, 0.35 })
-        drawItem(room, { id = it.id, x = dg.cell.x, y = dg.cell.y, rot = dg.rot }, 0.85)
+        drawItem(room, { id = it.id, x = dg.cell.x, y = dg.cell.y, rot = dg.rot, lift = lift }, 0.85)
       end
     else
       local q = spriteOf(it, dg.rot)
@@ -735,8 +751,7 @@ local function pickAt(room, x, y)
         local _, yy = iso(p.x + w, p.y + d)
         q = spriteOf(it, p.rot)
         bx, by = (lx + rx) / 2, yy
-        local host = R.hostOf(room, p)
-        if host then by = by - (R.byId[host.id].surface or 0) * G0.k end
+        by = by - R.liftOf(room, p) * G0.k
       end
       if q then
         local w, h = q.w * G0.k, q.h * G0.k
@@ -764,6 +779,36 @@ local function cellFor(it, rot, x, y)
     return { x = 0, y = 0 }
   end
   local w, d = R.footprint(it, rot)
+  -- над подставкой (столешница, кровать, коробка…): клетку ищем на высоте её верха, иначе по полу
+  -- выходит клетка позади неё, и вещь падает на пол за столом
+  if R.stackable(it) then
+    local best, bs
+    local moving = {}
+    if RM.drag and RM.drag.p then for _, q in ipairs(R.stackOf(room, RM.drag.p)) do moving[q] = true end end
+    for _, q in ipairs(room.placed) do
+      local qi = R.byId[q.id]
+      local qw, qd = 0, 0
+      if qi then qw, qd = R.footprint(qi, q.rot) end
+      if not moving[q] and qi and R.canHold(qi, it) and qw >= w and qd >= d then
+        local top = R.liftOf(room, q) + qi.surface
+        local si, sj = cellAt(x, y + top * G0.k)
+        -- промах чуть мимо верха ещё считаем попаданием: на тумбочку 1×1 иначе трудно навестись
+        local di = math.max(q.x - si, 0, si - (q.x + qw))
+        local dj = math.max(q.y - sj, 0, sj - (q.y + qd))
+        if di <= 0.3 and dj <= 0.3 then
+          -- точное попадание важнее; из нескольких — та, что выше, потом ближняя к зрителю
+          local score = top + (q.x + qw + q.y + qd) * 0.1 - (di + dj) * 1000
+          if not bs or score > bs then
+            local cx = math.floor(si - w / 2 + 0.5)
+            local cy = math.floor(sj - d / 2 + 0.5)
+            best = { x = math.max(q.x, math.min(q.x + qw - w, cx)), y = math.max(q.y, math.min(q.y + qd - d, cy)) }
+            bs = score
+          end
+        end
+      end
+    end
+    if best then return best end
+  end
   local i, j = cellAt(x, y)
   local cx = math.floor(i - w / 2 + 0.5)
   local cy = math.floor(j - d / 2 + 0.5)
@@ -774,11 +819,12 @@ end
 
 local function checkCell(dg)
   local room = myRoom()
+  dg.host = nil
   if not dg.cell then dg.ok = false; return end
   if dg.it.kind == "wall" then
     dg.ok = R.canPlace(room, dg.it, dg.cell.x, dg.cell.wall, 0, dg.p)
   else
-    dg.ok = R.canPlace(room, dg.it, dg.cell.x, dg.cell.y or 0, dg.rot, dg.p)
+    dg.ok, dg.host = R.canPlace(room, dg.it, dg.cell.x, dg.cell.y or 0, dg.rot, dg.p)
   end
 end
 
@@ -802,11 +848,13 @@ function RM.pressed(x, y)
     local it = R.byId[p.id]
     local nr = ((p.rot or 0) + 1) % R.rots(it)
     if R.canPlace(myRoom(), it, p.x, p.y, nr, p) then
-      local riders = R.riders(myRoom(), p)
+      -- что после поворота подставки повисло в воздухе, убираем обратно в вещи
+      local room = myRoom()
+      local stack = R.stackOf(room, p)
       p.rot = nr
-      for _, q in ipairs(riders) do
-        if not R.hostOf(myRoom(), q) then
-          for i, z in ipairs(myRoom().placed) do if z == q then table.remove(myRoom().placed, i); break end end
+      for _, q in ipairs(stack) do
+        if q ~= p and not R.hostOf(room, q) then
+          for i, z in ipairs(room.placed) do if z == q then table.remove(room.placed, i); break end end
         end
       end
       save()
@@ -816,12 +864,10 @@ function RM.pressed(x, y)
   end
   if inR(x, y, RM.delRect) and RM.sel then
     local room = myRoom()
-    local rid = R.riders(room, RM.sel)
-    for i = #room.placed, 1, -1 do
-      local q = room.placed[i]
-      if q == RM.sel then table.remove(room.placed, i)
-      else for _, r in ipairs(rid) do if r == q then table.remove(room.placed, i) end end end
-    end
+    -- вместе со всем, что на ней стоит
+    local gone = {}
+    for _, q in ipairs(R.stackOf(room, RM.sel)) do gone[q] = true end
+    for i = #room.placed, 1, -1 do if gone[room.placed[i]] then table.remove(room.placed, i) end end
     RM.sel = nil
     save()
     RM.press = nil
@@ -949,19 +995,24 @@ function RM.released(x, y)
       if not p then
         p = { id = dg.it.id, rot = dg.rot }
         p.o = R.originFor(room, app.profile.drops, p.id)
-        room.placed[#room.placed + 1] = p
       end
-      local oldX, oldY = p.x, p.y
-      local riders = dg.p and R.riders(room, dg.p) or {}
-      if dg.it.kind == "wall" then p.x, p.y, p.wall = dg.cell.x, 0, dg.cell.wall
-      else p.x, p.y = dg.cell.x, dg.cell.y end
-      -- мелочь на подставке едет вместе с ней
-      for _, q in ipairs(riders) do q.x, q.y = q.x + (p.x - oldX), q.y + (p.y - oldY) end
+      if dg.it.kind == "wall" then
+        p.x, p.y, p.wall = dg.cell.x, 0, dg.cell.wall
+        if not dg.p then room.placed[#room.placed + 1] = p end
+      elseif dg.it.kind == "garland" then
+        p.x, p.y = dg.cell.x, dg.cell.y
+        if not dg.p then room.placed[#room.placed + 1] = p end
+      else
+        -- всё, что стоит на вещи, едет вместе с ней; стопка встаёт после новой подставки
+        R.moveTo(room, p, dg.cell.x, dg.cell.y)
+      end
       RM.sel = p
       save()
     elseif dg.p and y >= PANEL_Y then
-      -- брошена на панель: убрать
-      for i, q in ipairs(room.placed) do if q == dg.p then table.remove(room.placed, i); break end end
+      -- брошена на панель: убрать вместе со всем, что на ней стоит
+      local gone = {}
+      for _, q in ipairs(R.stackOf(room, dg.p)) do gone[q] = true end
+      for i = #room.placed, 1, -1 do if gone[room.placed[i]] then table.remove(room.placed, i) end end
       RM.sel = nil
       save()
     end
